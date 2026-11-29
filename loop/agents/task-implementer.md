@@ -236,7 +236,8 @@ run, no code changed`. Jest and tsc are not yours to run: each code-writer runs 
 tests and tsc, and validation round 1 runs every gate.
 
 1. `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm run lint`. It runs
-   `next lint --fix`, so check `git diff --stat` and commit what it changed:
+   the project's `lint` script, which may fix files, so check `git diff --stat` and commit what
+   it changed:
    `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py commit 'style(<scope>): lint' <paths>`. Lint that
    fails names a file and a line. Hand it to a `code-writer` as a `direct` cycle with the
    failure as its Change. Do not open the code yourself.

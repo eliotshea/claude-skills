@@ -96,8 +96,10 @@ not a read: the code lands in the file, not in your window.
    scope from how this repository writes them: `git log --oneline -8`. The orchestrator passes
    this line to `gh pr create` unread, so a ref you guess ships on the pull request.
 7. A rule or trap that keeps an agent off a lint command because it fixes files, such as
-   `pnpm lint` when it is `next lint --fix`, names the command the gates run instead:
-   `pnpm exec next lint`. Every agent then runs the same check.
+   `pnpm lint` when the project's `lint` script passes `--fix`, names the command the gates run
+   instead: the script's command without `--fix`, such as `pnpm exec next lint` for
+   `next lint --fix`. A `lint` script that fixes nothing needs no such rule.
+   Every agent then runs the same check.
 
 ## brief.md
 
