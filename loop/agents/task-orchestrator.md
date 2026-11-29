@@ -141,9 +141,10 @@ as on a PASS. `validate: <why>` means run it. A fix or a refactor gets
 `{/* … */}` that opens and closes on its line, or unit tests the jest gate runs.
 
 `carry <n>, rerun lint tsc jest` means the fix touched only those tests. Run the three gates
-yourself, in this order:
+yourself, in this order. Lint is the project's `lint` script, or its command without
+`--fix` through `pnpm exec` when the script fixes files:
 
-    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm exec next lint
+    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm run lint
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run tsc --grep 'error TS' --count -- pnpm exec tsc --noEmit
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run jest --grep '^(PASS|FAIL)' -- pnpm test
 

@@ -152,13 +152,13 @@ would have to expose.
 - `carried <k>`: nothing but docs changed since round k. Run no gate, and write each as
   `<gate>: carried from round <k>`.
 
-Whatever it says, a round that edits a script runs tsc and lint after the edit: `next build`
-type-checks `tests/validation/`, and a broken script fails the next build.
+Whatever it says, a round that edits a script runs tsc and lint after the edit: a build that
+type-checks `tests/validation/`, as `next build` does, fails on a broken script.
 
 Run them one at a time, in this order, output to files, reading only the summaries. `run`
 prints the exit code and the log's path last:
 
-    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm exec next lint
+    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm run lint
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run tsc --grep 'error TS' --count -- pnpm exec tsc --noEmit
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run jest --grep '^(PASS|FAIL)' -- pnpm test
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run build --tail 15 -- pnpm run build
@@ -167,8 +167,10 @@ prints the exit code and the log's path last:
 Write `--project=<name>` with the `=`. Without it Playwright reads the spec paths that follow
 as more project names.
 
-`next lint` runs without `--fix`, because you record and do not change code. The build must
-finish before Playwright starts, because both write `.next`.
+Lint and build are the project's `lint` and `build` scripts in `package.json`. When the `lint`
+script fixes files (`--fix`), run its command without `--fix` through `pnpm exec` instead,
+because you record and do not change code: `next lint --fix` becomes `pnpm exec next lint`. The
+build must finish before Playwright starts, because both can write the build output.
 
 The views, when the task has a shots spec. The first run also photographs the base commit
 in a throwaway worktree on the port above yours, which takes a minute:
