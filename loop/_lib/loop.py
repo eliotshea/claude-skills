@@ -80,6 +80,8 @@ repeat it. Whole comment lines changed since then (`// …`, or a `/* … */` or
 on one line) do not count as a change, so a review fix that only rewrote comments carries.
 A fix that changed only unit tests the jest gate runs (`*.test.*` or `*.spec.*` outside tests/)
 prints `carry <n>, rerun lint tsc jest: …`: those gates are all it can move.
+After a blocked validation it prints `report:` when nothing outside docs has changed since and
+every blocking finding is now declined: the reporter can rule without a new run.
 Otherwise it prints `validate:` and why.
 inert lists every changed line under src since the base commit that is not a comment or blank,
 folding a deleted `export` declaration into one `deleted export <name>` line, then a count.
@@ -102,6 +104,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ATLAS_PY = os.path.join(HERE, '..', 'feature-loop', 'atlas.py')
@@ -119,7 +122,12 @@ class Fail(Exception):
 
 
 def run(*args, check=True):
-    p = subprocess.run(args, capture_output=True, text=True)
+    # Agents commit in one worktree at once, so another's index.lock is gone in a moment.
+    for wait in (*[0.5] * 20, 0):
+        p = subprocess.run(args, capture_output=True, text=True)
+        if p.returncode == 0 or 'index.lock' not in p.stderr or not wait:
+            break
+        time.sleep(wait)
     if check and p.returncode != 0:
         raise Fail(f'{" ".join(args)} failed:\n{p.stderr.strip() or p.stdout.strip()}')
     return p
@@ -173,10 +181,17 @@ def cmd_set_attribution(a):
 
 # Commits
 
+UNFILLED = re.compile(r'^\s*<<quote \S+>>\s*$', re.M)
+
+
 def cmd_commit(a):
     trailer = attribution('commit')
     # Only these paths: the two reviews run at once, and one must not commit the other's file.
     only = ['--', *a.paths] if a.paths else []
+    unfilled = [p for p in a.paths if '/runs/' in p and os.path.isfile(p) and UNFILLED.search(read(p))]
+    if unfilled:
+        raise Fail(f'{", ".join(unfilled)}: unfilled <<quote>> markers, so nothing was committed. '
+                   'Run fill-quotes.py, fix what it lists, then commit.')
     if a.paths:
         git('add', '--', *a.paths)
     if not a.allow_empty and run('git', 'diff', '--cached', '--quiet', *only, check=False).returncode == 0:
@@ -309,11 +324,17 @@ def cmd_row(a):
     n = int(numbers[-1]) + 1
     code = git('log', '-1', '--format=%h', '--', '.', ':!docs/tasks', ':!tests/validation')
     cells = [n, a.stage, a.agent, code, a.result, a.file or '', *(a.usage.split() + ['', '', ''])[:3]]
-    with open(log, 'a') as f:
-        f.write('|' + '|'.join(f' {str(c).replace("|", "/")} ' if c != '' else ' ' for c in cells) + '|\n')
+    before = read(log)
+    write(log, before + '|' + '|'.join(f' {str(c).replace("|", "/")} ' if c != '' else ' ' for c in cells) + '|\n')
     paths = [log, *a.paths]
-    git('add', '--', *paths)
-    git('commit', '-q', '-m', f'docs({d[-3]}): loop task {d[-1]} row {n}\n\n{trailer}', '--', *paths)
+    try:
+        git('add', '--', *paths)
+        git('commit', '-q', '-m', f'docs({d[-3]}): loop task {d[-1]} row {n}\n\n{trailer}', '--', *paths)
+    except Fail:
+        # No row without its commit, so the caller can run `row` again.
+        write(log, before)
+        run('git', 'reset', '-q', '--', log, check=False)
+        raise
     print('\n'.join([*head, git('log', '-1', '--format=%h %s')]))
 
 
@@ -606,7 +627,12 @@ def cmd_carry(a):
                check=False).returncode != 0
     tests = code_changed(commit, ':!docs/tasks', ':!tests/validation')
     if 'Verdict: PASS' not in header:
-        print(f'validate: validation {n} did not pass')
+        statuses = [fields.get('Status') for _, fields in findings(path)]
+        ran = rounds(a.run_dir, 'evidence')
+        declined = ('declined' in statuses and not {'open', 'reopened'} & set(statuses)
+                    and ran and not changed(committed_at(ran[-1][1])))
+        print(f'report: validation {n} is blocked and the fix only declined' if declined
+              else f'validate: validation {n} did not pass')
     elif not all(UNIT_TEST.match(f) for f in tests):
         print(f'validate: code changed since validation {n} at {commit}')
     elif not green or not all(UNIT_TEST.match(f) for f in code_changed(green[1], ':!tests/validation')):

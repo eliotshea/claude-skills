@@ -110,6 +110,9 @@ file's `Views:` list says which views prove which criteria, and which must stay 
   describes on a shared atom: open the pictures to tell.
 - **`error`**: `unverified`, with a finding.
 
+A finding about a view takes the evidence's `shots.py` command as its Repro: the `validation`
+project runs no shots spec.
+
 Judge against the criterion's words and numbers and CLAUDE.md's "How it looks", never your
 own taste: the pull request shows the human the same pictures, and taste is theirs. Pictures
 are not part of your two-rerun budget. Open no picture outside `<run dir>/shots/`.
@@ -127,6 +130,9 @@ Rule on every previous `V` finding.
 - still `open`, or `reopened`: judge it on this round's evidence as if it were new. A clean
   Repro rerun makes it `accepted`. Anything else leaves it as it is, still blocking.
 - `disputed`, and any finding whose `Ruling:` starts `Human:`: leave exactly as it is.
+
+An evidence file from the round before yours means the fix changed no code and only
+declined: rule on the declines, and the rest of that round's judgment stands.
 
 Write the `Ruling:` line for every finding you rule on. Copy every previous finding into your
 file under its original id.

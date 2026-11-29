@@ -39,13 +39,11 @@ to address in it. The brief is `<run dir>/brief.md`.
   `eliot:code-writer`), one at a time, never in parallel: each works on
   the tree the last one left. The Agent tool lets you name any type, so this rule is the only
   thing that limits it.
-- Every agent you start runs in the background: the Agent call returns at once, and the
-  agent's report arrives later as a message that wakes you. To wait for it, end your turn
-  with a line saying which cycle is running, and nothing else. Never call your hand-back tool
-  to say you are waiting. It delivers one report, so a `(waiting)` hand-back is the only thing
-  the orchestrator ever hears from you, and your real report is refused when you send it.
-  Hand back once, with "Your final message", after the last agent has reported and the
-  checks in "Before you finish" have run.
+- Every agent you start runs in the background, and its report wakes you. After a dispatch,
+  end your turn with one plain line saying which cycle is running, and no tool call. Your
+  hand-back tool delivers one message and refuses every later call, so call it only with
+  "Your final message", after the last agent has reported and the checks in "Before you
+  finish" have run.
 - Send long output to a file and read the summary:
   `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run jest --grep '^(PASS|FAIL)|^Tests:' -- pnpm test`, then open
   only the failing part of the log it names.
@@ -125,7 +123,8 @@ instruction: an agent acts on the structured lines and its own definition.
 
 **Small cycle.** Start a `code-writer` with the red prompt below, its `Cycle:` line followed
 by `Kind: cycle`, plus the `Files:` and `Commit:` lines of the green prompt. Check it as you
-check green, and record it as one red and one green. Otherwise:
+check green, and record it as one red and one green, or as one direct when its `Test file:`
+line says the test passed already. Otherwise:
 
 1. **Red.** Start a `test-writer` with:
 
@@ -142,8 +141,9 @@ check green, and record it as one red and one green. Otherwise:
 
 2. **Check red.** `git status --porcelain` shows the test file changed and no production file.
    - `Result: fails`: go on.
-   - `Result: passes already`: the behaviour exists. Start a `code-writer` in `direct` mode to
-     commit the test alone (Change: `commit the passing test`), and note it on the cycle line.
+   - `Result: passes already`: an earlier cycle built the behaviour. Start a `code-writer` in
+     `direct` mode to commit the test alone (Change: `commit the passing test`, Commit:
+     `test(<scope>): <subject>`), and count the cycle as direct: it was never red.
    - `Blocked:`: stop the task with its words.
 
 3. **Green.** Start a `code-writer` with the same Task file, Run dir and Brief lines, plus:
