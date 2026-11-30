@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import threading
 
 import pytest
 
@@ -124,6 +125,26 @@ def test_commit_allow_empty_records_a_run_with_nothing_staged(repo):
     assert git(repo, 'show', '--name-only', '--format=', 'HEAD') == ''
 
 
+def test_commit_refuses_a_run_file_with_an_unfilled_quote_marker(repo):
+    attributed(repo)
+    brief = f'docs/tasks/{FEATURE}/runs/02/brief.md'
+    write(repo, brief, '# Brief\n\n<<quote src/a.ts:1-20>>\n')
+    bad = loop(repo, 'commit', 'docs: brief', brief, check=False)
+    assert bad.returncode == 1 and 'unfilled <<quote>> markers' in bad.stderr
+    assert git(repo, 'log', '-1', '--format=%s') == 'init'
+    write(repo, brief, '# Brief\n\n`src/a.ts:1`\n')
+    loop(repo, 'commit', 'docs: brief', brief)
+
+
+def test_commit_waits_out_another_agents_index_lock(repo):
+    attributed(repo)
+    write(repo, 'a.txt', 'a\n')
+    lock = os.path.join(repo, '.git', 'index.lock')
+    open(lock, 'w').close()
+    threading.Timer(0.7, os.remove, [lock]).start()
+    assert 'feat: a' in loop(repo, 'commit', 'feat: a', 'a.txt').stdout
+
+
 def test_attribution_is_shared_with_a_new_worktree(repo, tmp_path):
     attributed(repo)
     other = tmp_path / 'other'
@@ -220,6 +241,21 @@ def test_row_checks_the_header_then_appends_and_commits(repo):
     loop(repo, 'row', run_dir, 'escalated', 'orchestrator', 'cap reached')
     assert open(os.path.join(repo, f'{run_dir}/log.md')).read().endswith('| 2 | escalated | orchestrator | ' + base + ' | cap reached | | | | |\n')
     assert git(repo, 'status', '--porcelain') == '?? ' + f'{run_dir}/validation-1.md'
+
+
+def test_row_whose_commit_fails_leaves_no_row(repo):
+    attributed(repo)
+    run_dir = f'docs/tasks/{FEATURE}/runs/02'
+    loop(repo, 'start', f'docs/tasks/{FEATURE}', '02', f'{FEATURE}-task-02')
+    hook = os.path.join(repo, '.git', 'hooks', 'pre-commit')
+    with open(hook, 'w') as f:
+        f.write('#!/bin/sh\nexit 1\n')
+    os.chmod(hook, 0o755)
+    assert loop(repo, 'row', run_dir, 'survey', 'task-scout', 'ok', check=False).returncode == 1
+    os.remove(hook)
+    assert git(repo, 'status', '--porcelain') == ''
+    loop(repo, 'row', run_dir, 'survey', 'task-scout', 'ok')
+    assert open(os.path.join(repo, f'{run_dir}/log.md')).read().count('| survey |') == 1
 
 
 def test_start_syncs_tooling_that_differs_from_master(repo):
@@ -607,6 +643,25 @@ def test_carry_a_fix_to_test_files_reruns_only_the_gates(repo):
     write(repo, 'src/a.ts', 'export const a = 2;\n')
     loop(repo, 'commit', 'fix: a', 'src/a.ts')
     assert loop(repo, 'carry', CODE).stdout.startswith('validate: code changed')
+
+
+def test_carry_sends_a_fix_that_only_declined_to_the_reporter(repo):
+    attributed(repo)
+    write(repo, 'src/a.ts', 'export const a = 1;\n')
+    loop(repo, 'commit', 'feat: a', 'src/a.ts')
+    evidence(repo, 1, '- regression: 116 passed of 116')
+    validation(repo, 1, 'BLOCKED')
+    report = f'{CODE}/validation-1.md'
+    blocked = open(os.path.join(repo, report)).read()
+    write(repo, report, blocked + '\n### V1-1 · criterion 2\nStatus: open\n')
+    loop(repo, 'commit', 'docs(validation): finding', report)
+    assert loop(repo, 'carry', CODE).stdout == 'validate: validation 1 did not pass\n'
+    write(repo, report, blocked + '\n### V1-1 · criterion 2\nStatus: declined\n')
+    loop(repo, 'commit', f'docs({FEATURE}): record fixes', report)
+    assert loop(repo, 'carry', CODE).stdout == 'report: validation 1 is blocked and the fix only declined\n'
+    write(repo, 'src/a.ts', 'export const a = 2;\n')
+    loop(repo, 'commit', 'fix: a', 'src/a.ts')
+    assert loop(repo, 'carry', CODE).stdout == 'validate: validation 1 did not pass\n'
 
 
 def test_carry_validates_without_a_regression_line(repo):

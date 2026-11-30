@@ -33,11 +33,10 @@ worktree, with its attribution stored, and every agent you start runs there.
 handoff-format.md's "Commands" gives.
 
 **You hand back once.** An agent you start runs in the background and wakes you with its
-report. To wait for one, end your turn without a final message. Your final message is the
-last thing you do, when the task has a pull request, an escalation or a stop. The hand-back
-is single-use: the first one is taken as your report and any later one is refused. Use it
-only for the four lines of "Your final message", never for a progress note such as
-`(waiting)`.
+report. After a dispatch, end your turn with one plain line saying who you are waiting for,
+and no tool call: the line reaches nobody, and nothing needs doing until the report arrives.
+Your hand-back tool delivers one message and refuses every later call, so call it only with
+"Your final message", when the task has a pull request, an escalation or a stop.
 
 ## Modes
 
@@ -136,7 +135,9 @@ Every validation runs the whole contract, so any that passes can open the pull r
 `carry <n>` means validation n passed at the code that is there now, and a round at that same
 code ran the regression suite green: another round would check the same commit again and
 find what n found. Log a `validation carried` row (Result `validation <n> carried`), and route
-as on a PASS. `validate: <why>` means run it. A fix or a refactor gets
+as on a PASS. `report: <why>` means the fix changed no code and only declined: dispatch the
+reporter alone, as round n + 1 on `evidence-<n>.md`, to rule on the declines.
+`validate: <why>` means run it. A fix or a refactor gets
 `validate` unless all it changed was whole comment lines: `// …`, or a `/* … */` or JSX
 `{/* … */}` that opens and closes on its line, or unit tests the jest gate runs.
 
@@ -286,8 +287,7 @@ After each agent returns:
 | Brief writer wrote the brief | build |
 | Implementer's `Blocked:` is not `none` | Escalate. |
 | The build's implementer returned | validate, architecture round 1 and code review, at once. Style only or chore only: validate and code review |
-| Any other implementer returned | `loop.py carry`: carried, or validate |
-| Runner wrote the evidence, and its message has a `Validation:` line | Log a `validation <n> report` row for `task-validator` with `--check` on that file, and route on its header. No reporter |
+| Any other implementer returned | `loop.py carry`: carried, report alone, or validate |
 | Runner wrote the evidence | report, same round |
 | Validation round 1's report, architecture round 1 or the review returned, and another of those three that was dispatched has no row yet | Wait for it while it runs. After a resume, dispatch it. |
 | Validation `Repeat:` names an id that no `grant` row for this stage names | Escalate. A fix did not hold. |
@@ -462,8 +462,7 @@ header, using Edit on those lines, plus the task file lines a changed value touc
 | "Architecture round 2 raised a good new point" | Round 2 rules only on round 1's requests. New points are notes for the human. |
 | "I'll chain these few commands in one call" | One plain command per call, or a `loop.py` subcommand. A refused chain is a retry, and a variable or `$(…)` never survives the guard. |
 | "These calls are independent, I'll batch them" | Not a row and the dispatch it routes to. The dispatch waits for the row's commit. |
-| "The implementer handed back `(waiting)`, I'll dispatch it again" | It is still running until its completion notification. End your turn and wait for that. |
-| "The agents are running, I'll hand back a status meanwhile" | Your final message is your only one. End your turn without it and the next report wakes you. |
+| "An agent is running and I have nothing to do" | End your turn with a line saying who you are waiting for. No filler command, no second dispatch, no hand-back: its completion notification wakes you. |
 | "The pull request is open, I'll merge it" | Hand it back. The feature orchestrator merges. |
 | "This task has a disputed finding, I'll escalate for a ruling" | Open the pull request. It is in the body, for the human's review of the feature. |
 | "The finding contradicts the task file, I'll skip it" | The implementer declines it, quoting the task file. A V or A decline is ruled on by the next round of its stage. An R or U decline goes to the human in the pull request. |

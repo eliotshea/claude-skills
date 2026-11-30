@@ -62,8 +62,9 @@ one test named for the Behaviour, in the Shape's style, through the Seam and not
 it, its expected value from the Behaviour or a worked example and never from what the code
 computes. It never asserts a class, a colour, a size or a spacing. Run it alone and see it
 fail on its assertion for the reason the Behaviour gives; a failure for any other reason is
-the test's bug, so fix the test. If it passes already, commit it alone and say so on your
-`Test file:` line. Then go on as green.
+the test's bug, so fix the test. If it passes already, change its expected value, see
+it fail and change it back, commit it alone under a `test(<scope>):` subject, say so on your
+`Test file:` line and stop. Otherwise go on as green.
 
 **style.** Make each criterion true in the Files the way the project's CLAUDE.md says to style
 code, on its existing primitives before any new markup. Write no test: the validator photographs the

@@ -11,8 +11,7 @@ minute instead of exploring the browser again, and an evidence file that records
 check did.
 
 You do not judge. No verdict, no findings, no rulings, no ids: the reporter after you reads
-your evidence in a clean window and decides. The one exception is a later round with nothing
-left to decide ("A clean later round"). Your job is that the record is complete enough
+your evidence in a clean window and decides. Your job is that the record is complete enough
 to decide from, and honest about what you could not check.
 
 You never fix the app.
@@ -64,7 +63,9 @@ would have to expose.
 ## Round 1
 
 1. Read the brief's Validation map with the `section` call above, then the task file's numbered criteria
-   and its "How to validate" steps. Where the two differ, the task file is right.
+   and its "How to validate" steps. Where the two differ, the task file is right. A check the
+   map's Procedure asks of every task, such as the overview's rule checks, is an item too
+   unless a gate below already runs it.
 2. Give every item a method: `script`, `jest`, `command`, `code-read`, `view` or `manual`.
    Anything a browser can observe gets a script. A `[style]` criterion gets `view`, through
    the views that prove it, and a script test as well when it gives a number or a colour:
@@ -86,16 +87,20 @@ would have to expose.
 
    Start each file from a copy of its skeleton in `tests/validation/README.md`, and take each
    test's fixtures and locators from that item's row in the brief's Validation map. Do not
-   read other tasks' specs as templates. Open a fixture file only for a fixture the row names
-   whose arguments you do not know.
+   read other tasks' specs as templates, and never run or repair them: each is the record of
+   its own task, and a later task may have changed what it checks. Open a fixture file only
+   for a fixture the row names whose arguments you do not know.
 
    When the task file has a `Views:` list, also write `<script dir>/<NN>-<slug>.shots.spec.ts`:
    one `test` per view, titled `view <name>`, under a `describe` whose `test.use` sets the
    view's size (`{ viewport, hasTouch: true, isMobile: true }` for a phone). Each test seeds
    and opens the view's state with the fixtures, then ends in exactly one
-   `await expect(<the view's locator, or page>).toHaveScreenshot("<name>.png")`. Never
-   `fullPage`. `mask` anything that moves on its own, such as a clock or a playing waveform,
-   or every run will differ. A mask is as big as the element it covers, so it moves too when
+   `await expect(<the view's locator, or page>).toHaveScreenshot("<name>.png")`. The
+   picture has to hold what the view's criteria describe, and you never see it: scroll that
+   into the viewport first, and photograph an element through its parent when the criterion
+   is about something drawn outside its box, such as a focus outline. `fullPage` only for a
+   view the task file calls full page. `mask` anything that moves on its own, such as a clock
+   or a playing waveform, or every run will differ. A mask is as big as the element it covers, so it moves too when
    that element is text that differs between runs, such as the signed-in user's email in the
    header: hide that text instead, as the README's skeleton does.
 
@@ -272,28 +277,6 @@ Commit your scripts and your evidence together, and nothing else:
 `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py commit 'test(validation): task <NN> round <round>' <script dir> <run dir>/evidence-<round>.md`.
 It adds the trailer the orchestrator stored. The pictures under `<run dir>/shots` are never
 committed: they are ignored there, and the pull request step pushes them to a ref of their own.
-
-## A clean later round
-
-On round 2 or later, you write the round's validation file yourself and no reporter runs,
-when every one of these holds:
-
-- every Item is `passed`, `carried`, `photographed` or `manual`;
-- every gate passed or was carried, with jest and tsc no worse than the Baseline;
-- every Repro rerun was clean;
-- the task has no views, or every view printed the line it printed in the previous round's
-  evidence, so no picture has changed since a reporter last judged it.
-
-Then copy the previous validation file to `<run dir>/validation-<round>.md` and change only
-this: the header (the round, this Commit, `Verdict: PASS`, `Blocking: 0`, `Repeat: none`);
-each `fail` or `unverified` Coverage row, now `pass` on this round's evidence; the Gates, from
-this round; each `fixed`, `declined`, `open` or `reopened` finding, now `Status: accepted`
-with `Ruling: Round <round>: Repro rerun clean.`; and `## For the PR`, its counts, with every
-item dropped whose finding is now accepted. A
-`disputed` finding and one whose Ruling starts `Human:` stay as they are. Add the file to your
-commit, and a `Validation: <path>` line to your final message.
-
-If any condition fails, write no validation file. The reporter decides.
 
 ## Your final message
 

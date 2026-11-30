@@ -51,7 +51,9 @@ The task file, the overview, `DECISIONS.md` and `handoff-format.md` are not your
 3. It must fail on an assertion, for the reason the Behaviour gives. A test that fails on an
    import, a type or a missing export counts too when the export is what the Behaviour adds;
    say so in `Fails with:`. A test that fails for any other reason is your bug: fix the test.
-4. If it passes already, the behaviour exists. Leave the test in place and say so.
+4. If it passes already, change its expected value, see it fail, and change it back: a test
+   that cannot fail is your bug too. Then the behaviour exists. Leave the test in place and
+   say so.
 
 ## Your final message
 

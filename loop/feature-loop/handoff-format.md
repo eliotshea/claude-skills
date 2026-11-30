@@ -21,12 +21,11 @@ lines and your definition.
 
 ## Your final message, once
 
-Your final message reaches your caller once. If your tools include a hand-back tool, its first
-call is your report and every later call is refused, so never call it with a status, a
-`(waiting)` or anything but the final message your definition gives. An agent you start runs
-in the background and wakes you with its report when it finishes: to wait for one, end your
-turn without handing back. Hand back only when the last agent you started has reported and
-your own work is done.
+An agent you start runs in the background and wakes you with its report when it finishes.
+After a dispatch, end your turn with one plain line saying who you are waiting for, and no
+tool call: the line reaches nobody, and nothing needs doing until the report arrives. If your
+tools include a hand-back tool, it delivers one message and refuses every later call, so call
+it last, with the final message your definition gives.
 
 ## Commands
 
@@ -52,7 +51,7 @@ too.
 | `docs/tasks/atlas.md`, outside the run dir | task-scout, through `atlas.py merge`, in the survey's commit; pruned through `atlas.py prune` by the implementer and the cleanup | one, shared by every feature |
 | `brief.md` | brief-writer, from `survey.md` | |
 | `evidence-<n>.md` | task-validator, in the same commit as its scripts | n is its validation's number |
-| `validation-<n>.md` | validation-reporter, from `evidence-<n>.md`; the runner itself on a later round where nothing failed and no picture changed | n counts validations across the whole task: 1, 2, 3, … whichever stage each belongs to |
+| `validation-<n>.md` | validation-reporter, from `evidence-<n>.md` | n counts validations across the whole task: 1, 2, 3, … whichever stage each belongs to |
 | `architecture-<n>.md` | architect-reviewer | n is the architecture round |
 | `review-1.md` | code-reviewer | code review runs once |
 | `feedback-<k>.md` | task orchestrator, from the human's words at the review, as the feature orchestrator passes them | k counts feedback rounds |

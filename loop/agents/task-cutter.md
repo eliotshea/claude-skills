@@ -57,6 +57,9 @@ plan-format.md's "Task files" lists, in order.
   for each choice, the risks that land here. The loop never opens PLAN.md.
 - **Criteria are falsifiable.** Each one names what a test, a script, a command, a code read or
   a view would see. "Works well" is not a criterion.
+- **A check that names git is one plain command.** The guard refuses git inside `$(…)`,
+  `<(…)`, a chain or a loop (handoff-format.md, "Commands"), so write
+  `git diff <ref> -- <path>`, never `diff <(git show <ref>:<path>) <path>`.
 - **No manual validation.** The loop merges each task without the owner and builds the next
   one on it, so a criterion or step only the owner can check would hold every later task.
   Write none: no owner check, no "on a real phone", no "judge whether". Keep what a machine
