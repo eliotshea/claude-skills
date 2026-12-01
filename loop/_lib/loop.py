@@ -44,8 +44,8 @@ find-task prints `<branch> <NN>` for each unmerged branch that adds a run log of
 or `none`. It skips a branch with no history in common with the feature branch.
 start cuts the task branch from HEAD, writes `runs/<NN>/log.md` with row 0 and commits it.
 The skills, agents and scripts come from the plugin, so every agent runs the copy the session
-loaded. When the task branch's copy of the project's own loop files (TOOLING) differs from
-master's, row 0's commit takes master's.
+loaded. Row 0's commit takes master's copy of each of the project's own loop files (TOOLING)
+that differs from it, unless the feature branch changed that file itself since it forked.
 row appends the next whole-numbered row to `<run dir>/log.md` and commits it, with any --with
 paths, as `docs(<feature>): loop task <NN> row <#>`. --check first reads that file's header,
 fails without writing a row when it is missing or invalid, and prints it to route on.
@@ -251,16 +251,23 @@ def cmd_find_task(a):
 
 
 def sync_tooling():
-    """Stage master's tooling over a copy that differs. Returns a note."""
+    """Stage master's copy of each tooling path the feature has not changed itself. Returns a note."""
     git('fetch', '-q', 'origin', 'master')
-    if run('git', 'diff', '--quiet', 'origin/master', 'HEAD', '--', *TOOLING, check=False).returncode == 0:
-        return 'loop tooling matches master'
-    # Remove, then take master's: a file master deleted must not survive in a directory.
-    git('rm', '-r', '-q', '--ignore-unmatch', '--', *TOOLING)
-    kept = [p for p in TOOLING
-            if run('git', 'cat-file', '-e', f'origin/master:{p}', check=False).returncode == 0]
-    git('checkout', 'origin/master', '--', *kept)
-    return 'loop tooling synced from master'
+    fork = git('merge-base', 'origin/master', 'HEAD')
+    def differs(ref, p):
+        return run('git', 'diff', '--quiet', ref, 'HEAD', '--', p, check=False).returncode != 0
+    # Master's copy of a path the feature changed would revert the feature's change (issue #47).
+    own = [p for p in TOOLING if differs(fork, p)]
+    stale = [p for p in TOOLING if p not in own and differs('origin/master', p)]
+    if stale:
+        # Remove, then take master's: a file master deleted must not survive in a directory.
+        git('rm', '-r', '-q', '--ignore-unmatch', '--', *stale)
+        kept = [p for p in stale
+                if run('git', 'cat-file', '-e', f'origin/master:{p}', check=False).returncode == 0]
+        if kept:
+            git('checkout', 'origin/master', '--', *kept)
+    note = 'loop tooling synced from master' if stale else 'loop tooling matches master'
+    return note + (f', feature\'s own {", ".join(own)} kept' if own else '')
 
 
 def cmd_start(a):
