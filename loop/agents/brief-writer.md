@@ -37,7 +37,7 @@ page does changes, so no scout ran. The task file is your survey.
    `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py baseline <feature dir> <base commit>` prints, or on
    `run`, run them:
 
-       python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run jest --grep '^FAIL' -- pnpm test
+       python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py unit
        python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run tsc --grep 'error TS' --count -- pnpm exec tsc --noEmit
 
 3. Your three reads go to the files the task changes, to confirm its anchors. An anchor you do
@@ -139,7 +139,7 @@ orchestrator sees the file is finished, and `Counts:` is the line it logs.
 
     ## Seams under test
     Each public interface the task's `[logic]` criteria name, with the test file it belongs in,
-    the Jest project and environment, and the existing test whose shape to copy. These are the
+    the test project and environment, and the existing test whose shape to copy. These are the
     agreed seams for the tdd skill. `[style]` criteria have no seam: the loop writes no test
     for them. A task with no logic criteria writes `None: every criterion is style.`
 
@@ -150,7 +150,7 @@ orchestrator sees the file is finished, and `Counts:` is the line it logs.
     Views: the task file's `Views:` lines, verbatim, when it has any.
 
     | Item | Method | Notes |
-    One row per numbered criterion and per "How to validate" step. Method is script, jest,
+    One row per numbered criterion and per "How to validate" step. Method is script, unit,
     command, code-read, view or manual. A `[style]` criterion is `view`, naming its views, and
     `view, script` when it gives a number or a colour the script can measure. A criterion
     checked against the base commit, such as a size or a count that must not change, is
@@ -167,7 +167,7 @@ orchestrator sees the file is finished, and `Counts:` is the line it logs.
     timer that makes an early check read stale.
 
     ## Baseline
-    The survey's Baseline, copied: failing Jest suites on the base commit by name, and the
+    The survey's Baseline, copied: failing unit test files on the base commit by name, and the
     `tsc --noEmit` error count.
 
     ## For the PR

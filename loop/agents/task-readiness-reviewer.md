@@ -44,7 +44,7 @@ Check, and write a finding for each failure:
   long it takes.
 - **Kinds.** Every criterion starts `[logic]`, `[style]` or `[chore]`, and the kind matches
   plan-format.md's "Logic and style". Every logic criterion has a seam and a `## Tests` entry. No style
-  criterion does: a style criterion that `## Tests` covers, that names a Jest or `tests/app/`
+  criterion does: a style criterion that `## Tests` covers, that names a unit test or `tests/app/`
   assertion on a class, colour or size, or that pins an exact class literal is a finding. Every
   style criterion is proved by a line under `Views:`, and each view names a route, a size, a
   state and a selector. A chore criterion that changes what something does, or deletes code

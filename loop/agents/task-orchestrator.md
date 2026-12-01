@@ -139,18 +139,18 @@ as on a PASS. `report: <why>` means the fix changed no code and only declined: d
 reporter alone, as round n + 1 on `evidence-<n>.md`, to rule on the declines.
 `validate: <why>` means run it. A fix or a refactor gets
 `validate` unless all it changed was whole comment lines: `// …`, or a `/* … */` or JSX
-`{/* … */}` that opens and closes on its line, or unit tests the jest gate runs.
+`{/* … */}` that opens and closes on its line, or unit tests the unit gate runs.
 
-`carry <n>, rerun lint tsc jest` means the fix touched only those tests. Run the three gates
+`carry <n>, rerun lint tsc unit` means the fix touched only those tests. Run the three gates
 yourself, in this order. Lint is the project's `lint` script, or its command without
 `--fix` through `pnpm exec` when the script fixes files:
 
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm run lint
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run tsc --grep 'error TS' --count -- pnpm exec tsc --noEmit
-    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run jest --grep '^(PASS|FAIL)' -- pnpm test
+    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py unit
 
 When each reads no worse than its line under Gates in `<run dir>/evidence-<n>.md`, log the
-`validation carried` row (Result `validation <n> carried, lint tsc jest rerun`) and route as
+`validation carried` row (Result `validation <n> carried, lint tsc unit rerun`) and route as
 on a PASS. When one reads worse, run the validation.
 
 **Tooling findings.** A finding labelled `tooling` (`### V3-1 · tooling`) is about the

@@ -62,7 +62,7 @@ The `loop/` skills need the plugin: they call their scripts and agents through i
 
 ## The feature loop's project contract
 
-`feature-plan` and `feature-loop` assume a pnpm project with Jest and Playwright, on a
+`feature-plan` and `feature-loop` assume a pnpm project with Jest or Vitest and Playwright, on a
 `master` branch, with `gh` signed in. The agents run `pnpm test`, `pnpm exec tsc --noEmit`,
 `pnpm run lint`, `pnpm run build`, and validation specs through a
 `playwright.validation.config.ts` with `validation` and `regression` projects. App specs and

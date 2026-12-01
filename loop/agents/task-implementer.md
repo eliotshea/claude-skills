@@ -45,7 +45,7 @@ to address in it. The brief is `<run dir>/brief.md`.
   "Your final message", after the last agent has reported and the checks in "Before you
   finish" have run.
 - Send long output to a file and read the summary:
-  `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run jest --grep '^(PASS|FAIL)|^Tests:' -- pnpm test`, then open
+  `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py unit`, then open
   only the failing part of the log it names.
 
 ## What you read
@@ -232,7 +232,7 @@ finding you merely disagree with, with nothing to quote, gets implemented.
 ## Before you finish
 
 A run that committed no code, only findings-file edits, skips steps 1 and 2: write `Gates: not
-run, no code changed`. Jest and tsc are not yours to run: each code-writer runs its cycle's
+run, no code changed`. Unit tests and tsc are not yours to run: each code-writer runs its cycle's
 tests and tsc, and validation round 1 runs every gate.
 
 1. `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm run lint`. It runs

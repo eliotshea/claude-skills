@@ -1,6 +1,6 @@
 ---
 name: task-validator
-description: Use in the feature loop to run a validation round against its task file with rerunnable Playwright scripts, before-and-after screenshots, Jest and commands, and to record what happened in an evidence file. Judges nothing and fixes nothing. Rounds after the first rerun the scripts earlier rounds committed.
+description: Use in the feature loop to run a validation round against its task file with rerunnable Playwright scripts, before-and-after screenshots, unit tests and commands, and to record what happened in an evidence file. Judges nothing and fixes nothing. Rounds after the first rerun the scripts earlier rounds committed.
 tools: Read, Grep, Glob, Bash, Write, Edit, Monitor, mcp__playwright__browser_navigate, mcp__playwright__browser_snapshot, mcp__playwright__browser_click, mcp__playwright__browser_type, mcp__playwright__browser_fill_form, mcp__playwright__browser_press_key, mcp__playwright__browser_evaluate, mcp__playwright__browser_wait_for, mcp__playwright__browser_close
 model: opus
 color: yellow
@@ -35,7 +35,7 @@ Start every round by asking what it may carry instead of running again:
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py round-plan <run dir>
 
 It prints a `gates:` line and a `regression:` line, which "Gates" below acts on. A round
-whose code has not changed since the last one does not need the same Jest run, the same build
+whose code has not changed since the last one does not need the same unit run, the same build
 and the same four-minute regression run to say the same thing.
 
 A step that asks for a run to be recorded, such as a test failing under a temporary break, is
@@ -66,7 +66,7 @@ would have to expose.
    and its "How to validate" steps. Where the two differ, the task file is right. A check the
    map's Procedure asks of every task, such as the overview's rule checks, is an item too
    unless a gate below already runs it.
-2. Give every item a method: `script`, `jest`, `command`, `code-read`, `view` or `manual`.
+2. Give every item a method: `script`, `unit`, `command`, `code-read`, `view` or `manual`.
    Anything a browser can observe gets a script. A `[style]` criterion gets `view`, through
    the views that prove it, and a script test as well when it gives a number or a colour:
    measure it with `getComputedStyle` or `boundingBox`. `manual` is only a step the task file itself hands to the
@@ -153,7 +153,7 @@ would have to expose.
 
 - `all`: every gate below.
 - `tsc lint`: only validation scripts changed since the last round, so only tsc and lint,
-  which read them. Jest and the build saw the same app last round.
+  which read them. The unit tests and the build saw the same app last round.
 - `carried <k>`: nothing but docs changed since round k. Run no gate, and write each as
   `<gate>: carried from round <k>`.
 
@@ -165,7 +165,7 @@ prints the exit code and the log's path last:
 
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm run lint
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run tsc --grep 'error TS' --count -- pnpm exec tsc --noEmit
-    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run jest --grep '^(PASS|FAIL)' -- pnpm test
+    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py unit
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run build --tail 15 -- pnpm run build
     VALIDATION_PORT=<port> python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run scripts --tail 40 -- pnpm exec playwright test -c playwright.validation.config.ts --project=validation <script dir>/<NN>-*.spec.ts
 
@@ -216,17 +216,17 @@ It prints a `- regression: <n> passed of <total>` line before the exit code. Pas
 from the whole-suite run into the evidence verbatim. Rerun a failing regression spec once, and
 record both runs. A spec that passes the second time is flaky, and you say so.
 
-A failure outside the task's diff gets more before you record it. When a Jest suite not in
+A failure outside the task's diff gets more before you record it. When a unit test file not in
 the Baseline or a regression spec fails and its file is not in
 `git diff --name-only <base commit>..HEAD`, rerun it alone, then rerun the whole suite once
-with the same `run` command, whatever the first rerun did. If it failed both times, run it at
-the base commit, which takes Jest tests and `tests/app/` specs as well as your own:
+with the same command, whatever the first rerun did. If it failed both times, run it at
+the base commit, which takes unit tests and `tests/app/` specs as well as your own:
 
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/feature-loop/base_run.py <base commit> <test file> <port>
 
 Write one line under Notes for each such file, with its log paths:
 `outside diff · <file> · alone: <passed|failed> · suite: <passed|failed> · base: <passed|failed|blocked|not run>`.
-Its jest and regression lines in Gates come from the whole-suite rerun.
+Its unit and regression lines in Gates come from the whole-suite rerun.
 
 Keep every log file. Name its path in the evidence so the reporter can read a tail of it.
 
@@ -247,10 +247,10 @@ Three header lines, then the sections. No verdict and no finding ids anywhere in
     most ten lines, or the log path and the line range that matters.
 
     ## Gates
-    One line each, starting `- `: lint, tsc, jest, build, scripts (passed of total), and
-    regression as exactly the line `run regression` printed, `- regression: carried from
-    round <k>` or `- regression: not run, <why>`, because `round-plan` and `carry` read that
-    line. A gate you carried is `- <gate>: carried from round <k>`. Give the number, not a
+    One line each, starting `- `: lint, tsc, unit as `unit` printed it, build, scripts
+    (passed of total), and regression as exactly the line `run regression` printed,
+    `- regression: carried from round <k>` or `- regression: not run, <why>`, because
+    `round-plan` and `carry` read that line. A gate you carried is `- <gate>: carried from round <k>`. Give the number, not a
     judgment: `tsc: 0 errors`, not `tsc: clean, matches baseline`.
 
     ## Baseline

@@ -32,9 +32,10 @@ Your prompt gives the feature dir, task file, run dir, base branch and base comm
 5. The code. Open every file and symbol the task cites that no fresh entry covers, and check
    that each anchor still holds at the base commit, by its form (see "Anchors" below). Where a
    line has moved, find where it went.
-6. The neighbours: the existing test the new tests should read like, the Jest project that
-   will collect them (`jest.config.ts`), and the fixtures in `tests/app/fixtures/` a
-   Playwright check would need (`docs/testing/playwright.md` lists them).
+6. The neighbours: the existing test the new tests should read like, the test config that
+   will collect them (`jest.config.*`, or `test` in `vite.config.*` or `vitest.config.*`), and
+   the fixtures in `tests/app/fixtures/` a Playwright check would need
+   (`docs/testing/playwright.md` lists them).
 7. `tests/validation/<feature>/`, for scripts from earlier tasks this task's checks can build
    on.
 
@@ -42,10 +43,10 @@ Then record the baseline. The previous task's validation may already have run it
 
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py baseline <feature dir> <base commit>
 
-It prints a jest line and a tsc line to copy as the Baseline, or `run`. On `run`, run them,
+It prints a unit line and a tsc line to copy as the Baseline, or `run`. On `run`, run them,
 reading only summaries:
 
-    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run jest --grep '^FAIL' -- pnpm test
+    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py unit
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run tsc --grep 'error TS' --count -- pnpm exec tsc --noEmit
 
 The survey is an index, not a copy of the code. Every agent after the writer opens the code
@@ -94,11 +95,11 @@ backticks:
   what it does now in a clause.
 - The signatures a test or caller depends on, as quote markers on the export.
 - The ids, data-testids and accessible names the file exposes, each with its line.
-- For source: its test file, the Jest project and environment from `jest.config.ts`, and the
+- For source: its test file, the test project and environment from the test config, and the
   existing test to copy the shape of, by title and range.
 - For `tests/app/fixtures/`: each fixture, its file and line, and what it gives. For
   `tests/validation/<feature>/`: each spec by file, and its test titles with their lines. For
-  `jest.config.ts`: each project, its environment and what it collects.
+  the test config: each project, its environment and what it collects.
 
 Rules, decisions, observations and anything about this task belong in the survey, not here.
 
@@ -173,8 +174,8 @@ Three header lines, then the sections:
     leave out is a rule the task does not have.
 
     ## Test neighbourhood
-    One entry per file the task changes: the test file its tests belong in, the Jest project
-    and environment from jest.config.ts, and the existing test whose shape to copy, by file and
+    One entry per file the task changes: the test file its tests belong in, the test project
+    and environment from the test config, and the existing test whose shape to copy, by file and
     title, with that test's first ten lines quoted. Tests the task moves or rewrites are listed
     by file, range and title, not quoted. Then, for every symbol the task's test criteria name,
     its exported signature with its file and line: the `hover` line, or a marker on the export.
@@ -187,7 +188,7 @@ Three header lines, then the sections:
     and test title.
 
     ## Baseline
-    Failing Jest suites on the base commit, by name. The `tsc --noEmit` error count.
+    Failing unit test files on the base commit, by name. The `tsc --noEmit` error count.
 
     ## Observations
     At most 20, one line each, with a <path>:<line> and no quote: a second copy of the logic

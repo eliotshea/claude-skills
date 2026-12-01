@@ -1,4 +1,5 @@
 """loop.py, driven as the skills drive it: one subprocess per call, in a throwaway repo."""
+import json
 import os
 import subprocess
 import sys
@@ -611,7 +612,8 @@ def test_carry_ignores_comment_lines_but_not_code_or_directives(repo):
     write(repo, 'src/b.tsx', '<a>\n  {/* names both sizes (md: embed, lg: legacy) */}\n  /* new */\n</a>\n')
     loop(repo, 'commit', 'docs: jsx nit', 'src/b.tsx')
     assert loop(repo, 'carry', CODE).stdout == 'carry 2, only comment lines changed since\n'
-    for code in ('  {/* a */} <b />\n', '  /* a */ f(); /* b */\n', '  /* eslint-disable */\n', '  /* opens\n'):
+    for code in ('  {/* a */} <b />\n', '  /* a */ f(); /* b */\n', '  /* eslint-disable */\n', '  /* opens\n',
+                 '  // @vitest-environment node\n', '  /** @jest-environment node */\n'):
         write(repo, 'src/b.tsx', '<a>\n' + code + '</a>\n')
         assert not loop(repo, 'commit', 'x', 'src/b.tsx').returncode
         assert loop(repo, 'carry', CODE).stdout.startswith('validate: code changed'), code
@@ -634,7 +636,7 @@ def test_carry_a_fix_to_test_files_reruns_only_the_gates(repo):
     write(repo, 'src/a.test.ts', 'describe(a, () => test(a));\n')
     write(repo, 'src/b.spec.tsx', 'test(b);\n')
     loop(repo, 'commit', 'test: regroup', 'src')
-    assert loop(repo, 'carry', CODE).stdout == 'carry 1, rerun lint tsc jest: only test files changed since\n'
+    assert loop(repo, 'carry', CODE).stdout == 'carry 1, rerun lint tsc unit: only test files changed since\n'
     # A Playwright spec under tests/ is not a unit test the gates run.
     write(repo, 'tests/app/a.spec.ts', 'test(a);\n')
     loop(repo, 'commit', 'test: app', 'tests/app')
@@ -741,6 +743,86 @@ def test_baseline_copies_the_previous_tasks_gates_at_the_same_code(repo):
     write(repo, 'src/a.ts', 'export const a = 2;\n')
     later = loop(repo, 'commit', 'feat: other task', 'src/a.ts').stdout.split()[0]
     assert loop(repo, 'baseline', FEATURE, later).stdout == 'run\n'
+    # The unit gate's line, the name evidence has used since the loop learned Vitest.
+    write(repo, f'docs/tasks/{FEATURE}/runs/02/evidence-1.md',
+          f'# Evidence 1: task 02\nCommit: {later}\n\n## Gates\n- unit: 1 failed of 9 files; exit 1\n- tsc: 0 errors\n')
+    marks = loop(repo, 'commit', 'docs: marks', 'docs').stdout.split()[0]
+    assert loop(repo, 'baseline', FEATURE, marks).stdout == '- unit: 1 failed of 9 files; exit 1\n- tsc: 0 errors\n'
+
+
+FIXTURES = os.path.join(os.path.dirname(__file__), 'fixtures', 'unit')
+
+
+def fake_pnpm(repo, fixture, code, test_script='jest', deps=None):
+    """A pnpm on PATH that prints a recorded runner output, exits with code and logs its args."""
+    write(repo, 'package.json', json.dumps({'scripts': {'test': test_script}, 'devDependencies': deps or {}}))
+    pnpm = os.path.join(os.path.dirname(repo), 'bin', 'pnpm')
+    with open(pnpm, 'w') as f:
+        f.write(f'#!/bin/sh\necho "$@" >> "{repo}/../pnpm-args"\ncat "{os.path.join(FIXTURES, fixture)}"\nexit {code}\n')
+    os.chmod(pnpm, 0o755)
+    return lambda: open(os.path.join(os.path.dirname(repo), 'pnpm-args')).read().splitlines()
+
+
+def test_unit_reads_a_failing_vitest_run(repo):
+    args = fake_pnpm(repo, 'vitest-fail.txt', 1, 'vp test')
+    out = loop(repo, 'unit', 'src/zz.test.ts', 'src/load.test.ts', '-t', 'adds').stdout.splitlines()
+    assert args() == ['exec vp test run src/zz.test.ts src/load.test.ts -t adds']
+    assert out[:3] == ['FAIL src/load.test.ts', 'FAIL src/zz.test.ts', '✕ src/load.test.ts [ src/load.test.ts ]']
+    assert out[3].startswith('    Error: Failed to resolve import "./nope"')
+    assert out.index('✕ src/zz.test.ts > sum > adds two numbers') < out.index('✕ src/zz.test.ts > equal objects')
+    after = out[out.index('✕ src/zz.test.ts > sum > adds two numbers') + 1:]
+    assert after[:5] == ['    AssertionError: expected 2 to be 3 // Object.is equality',
+                         '    - Expected', '    + Received', '    - 3', '    + 2']
+    assert out[-2] == '- unit: 2 failed of 2 files; exit 1'
+    assert out[-1].startswith('exit 1, log ')
+
+
+def test_unit_reads_a_passing_vitest_run_of_the_whole_suite(repo):
+    args = fake_pnpm(repo, 'vitest-pass.txt', 0, 'vitest')
+    out = loop(repo, 'unit').stdout.splitlines()
+    assert args() == ['test']
+    assert out[0] == '- unit: 0 failed of 9 files'
+    assert out[1].startswith('exit 0, log ') and len(out) == 2
+
+
+def test_unit_reads_a_failing_jest_run_the_same_way(repo):
+    args = fake_pnpm(repo, 'jest-fail.txt', 1)
+    out = loop(repo, 'unit').stdout.splitlines()
+    assert args() == ['test']
+    # The whole suite names the failing files only.
+    assert out[:3] == ['FAIL src/zz.test.ts', 'FAIL src/zzload.test.ts', '- unit: 2 failed of 3 files; exit 1']
+    out = loop(repo, 'unit', 'src/zz.test.ts', '-t', 'adds').stdout.splitlines()
+    assert args()[-1] == 'exec jest src/zz.test.ts -t adds'
+    first = out.index('✕ sum › adds two numbers')
+    assert out[first + 1:first + 4] == ['    expect(received).toBe(expected) // Object.is equality',
+                                        '    Expected: 3', '    Received: 2']
+    assert out[out.index('✕ Test suite failed to run') + 1] == "    Cannot find module './nope' from 'src/zzload.test.ts'"
+
+
+def test_unit_skips_a_jest_projects_name_and_its_failure_summary(repo):
+    fake_pnpm(repo, 'jest-projects-fail.txt', 1, 'jest --coverage --config ./jest.config.ts')
+    out = loop(repo, 'unit', 'src/zz/zz.test.ts').stdout.splitlines()
+    assert out[:5] == ['FAIL src/zz/zz.test.ts', '✕ sum › adds two numbers',
+                       '    expect(received).toBe(expected) // Object.is equality', '    Expected: 3', '    Received: 2']
+    assert out.count('✕ sum › adds two numbers') == 1
+    assert out[-2] == '- unit: 1 failed of 2 files; exit 1'
+
+
+def test_unit_a_clean_exit_with_no_summary_is_not_a_pass(repo):
+    fake_pnpm(repo, '../../conftest.py', 1, 'vp test')  # output with no runner summary
+    assert loop(repo, 'unit').stdout.splitlines()[0] == '- unit: no summary; exit 1'
+
+
+def test_unit_related_runs_each_runners_own_related_command(repo):
+    for script, deps, cmd in (('jest', {}, 'exec jest --findRelatedTests src/a.ts'),
+                              ('vitest run', {}, 'exec vitest related --run src/a.ts'),
+                              ('vp test', {}, 'exec vp test related src/a.ts'),
+                              ('node scripts/test.js', {'vite-plus': '1'}, 'exec vp test related src/a.ts'),
+                              ('node scripts/test.js', {'vitest': '1'}, 'exec vitest related --run src/a.ts')):
+        args = fake_pnpm(repo, 'vitest-pass.txt', 0, script, deps)
+        loop(repo, 'unit', '--related', 'src/a.ts')
+        assert args()[-1] == cmd, script
+    assert loop(repo, 'unit', '--related', check=False).returncode == 1
 
 
 def test_port_skips_a_pair_with_a_listener(tmp_path):

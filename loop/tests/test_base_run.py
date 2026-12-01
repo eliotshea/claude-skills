@@ -1,5 +1,5 @@
 """base_run.py: the base worktree shots.py shares, and a test file run at the base commit, with
-Playwright and Jest faked."""
+Playwright and the unit runner faked."""
 import contextlib
 import os
 import sys
@@ -195,12 +195,12 @@ def test_run_writes_the_log_and_returns_the_exit_code(tmp_path):
 @pytest.fixture
 def fake(monkeypatch, tmp_path):
     """main() with the worktree and Playwright faked. Playwright prints `output` and exits 1."""
-    state = {'worktrees': [], 'runs': [], 'output': 'one\ntwo\n'}
+    state = {'worktrees': [], 'runs': [], 'output': 'one\ntwo\n', 'tree': '/base-tree'}
 
     @contextlib.contextmanager
     def worktree(base, spec, logs):
         state['worktrees'].append((base, spec, logs))
-        yield '/base-tree'
+        yield state['tree']
 
     def run(cmd, cwd, log, env=None):
         state['runs'].append((cmd, cwd, log, env))
@@ -242,6 +242,18 @@ def test_main_runs_a_jest_file_with_jest_and_its_title_flag(fake, capsys):
     assert fake['main']('abc123', test, '3100', '-g', 'opens') == 1
     assert fake['runs'][0][0] == ['pnpm', 'exec', 'jest', test, '-t', 'opens']
     assert capsys.readouterr().out.splitlines()[-1] == f'exit 1, log {fake["log"]}'
+
+
+def test_main_runs_a_unit_test_with_the_bases_vitest_once(fake, tmp_path):
+    tree = tmp_path / 'tree'
+    tree.mkdir()
+    fake['tree'] = str(tree)
+    test = 'src/flash.test.ts'
+    for package, cmd in (('{"scripts": {"test": "vitest"}}', ['vitest', 'run']),
+                         ('{"devDependencies": {"vite-plus": "1"}}', ['vp', 'test', 'run'])):
+        (tree / 'package.json').write_text(package)
+        fake['main']('abc123', test, '3100', '-g', 'opens')
+        assert fake['runs'][-1][0] == ['pnpm', 'exec', *cmd, test, '-t', 'opens']
 
 
 def test_main_passes_a_title_regex_to_playwright(fake):
