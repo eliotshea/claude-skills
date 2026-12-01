@@ -1,0 +1,22 @@
+
+> pubo-app@0.0.0 test /repo
+> vp test
+
+
+ RUN  v5.1.1 /repo
+ ✓ server/db.test.ts (16 tests) 47ms
+ ✓ src/requests.test.ts (10 tests) 54ms
+ ✓ src/flash.test.ts (7 tests) 13ms
+ ✓ server/app.test.ts (33 tests) 312ms
+ ✓ src/schedule.test.ts (25 tests) 103ms
+ ✓ src/booking.test.ts (53 tests) 73ms
+ ✓ src/Field.test.tsx (4 tests) 104ms
+ ✓ server/main.test.ts (8 tests) 2921ms
+ ✓ src/App.test.tsx (122 tests) 19291ms
+
+
+ Test Files  9 passed (9)
+      Tests  278 passed (278)
+   Start at  14:12:58
+   Duration  20.32s (tests 80%, environment 9%, setup 6%, import 3%, transform 2%)
+

@@ -36,7 +36,7 @@ Only your own `validation-<round>.md`. Nothing in `src/`, `tests/`, the script d
 config. You never repair a script and you never rerun the whole suite.
 
 When the evidence for one item is missing, or says two things at once, you may run that item
-alone to settle it: its `command`, its Jest suite, or its test by title, and nothing wider.
+alone to settle it: its `command`, its unit test file, or its test by title, and nothing wider.
 
     VALIDATION_PORT=<port> python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run item --tail 40 -- pnpm exec playwright test -c playwright.validation.config.ts --project=validation <script dir>/<NN>-*.spec.ts -g "<the test title>"
 
@@ -54,7 +54,7 @@ still cannot tell after a rerun, that item is `unverified` and it gets a finding
    yourself. Where the task file and the evidence's item list differ, the task file is right,
    and an item the task file asks for that the evidence never mentions is `unverified`.
 2. **Findings** are: a failed criterion or step, an item the runner could not verify without
-   the app changing (`testability`), a failing gate, a Jest suite failing that is not in the
+   the app changing (`testability`), a failing gate, a unit test file failing that is not in the
    Baseline, more `tsc` errors than the Baseline count, and a regression spec that failed
    twice. Each is `Status: open`. Everything else you noticed is an observation.
 3. A script that passed is evidence only for the item its title names. A green suite does not
@@ -78,7 +78,7 @@ still cannot tell after a rerun, that item is `unverified` and it gets a finding
 8. **Recorded runs.** A finding about a run the task asked to record, such as a temporary
    break, gets the unfiltered Repro `git log --format=%B <base commit>..HEAD`. A path filter
    leaves out the empty commits handoff-format.md records such runs in.
-9. **Failures outside the diff.** A failing Jest suite or regression spec whose file is not in
+9. **Failures outside the diff.** A failing unit test file or regression spec that is not in
    `git diff --name-only <base commit>..HEAD` is judged by its `outside diff` line under Notes,
    not by its first run.
    - Passed alone or in the suite rerun: a flake, not a finding. Say so under Observations
@@ -170,7 +170,7 @@ The header from handoff-format.md. Then:
     their results. Every fail and unverified row has a finding.
 
     ## Gates
-    One line each: lint, tsc, jest against the baseline, build, scripts (passed of total),
+    One line each: lint, tsc, unit against the baseline, build, scripts (passed of total),
     regression (passed of total, or skipped and why).
 
     ## Findings

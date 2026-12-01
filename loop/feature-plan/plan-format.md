@@ -425,7 +425,7 @@ cleanup that can land on its own is cut as its own chore task, so it gets the sh
 A style criterion says what the user sees, in numbers where there are any (`a 16px brand-blue
 circle centred within 1px on its 48px input`), and never the class string that paints it.
 The implementer chooses the classes. A criterion that pins an exact class literal, and a
-Jest or `tests/app/` assertion on a class, colour or size, encode styling in tests: the plan
+unit test or `tests/app/` assertion on a class, colour or size, encode styling in tests: the plan
 does not ask for either.
 
 ## Anchors

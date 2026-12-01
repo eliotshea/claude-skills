@@ -3,15 +3,15 @@
 
     python3 <plugin root>/loop/feature-loop/base_run.py <base commit> <test file> <port> [-g '<title regex>'] [--tail <n>]
 
-The test file is a validation spec, a project Playwright spec or a Jest test. It builds a
+The test file is a validation spec, a project Playwright spec or a unit test. It builds a
 throwaway worktree of the base commit and gives it its packages. A validation spec (under
 tests/validation/) runs under the `validation` project, with this checkout's spec directory,
 `tests/app/fixtures`, playwright.validation.config.ts and .env copied in, since the base may
 predate any of them. Any other `.spec.ts` runs under the `regression` project and a
-`.test.ts(x)` runs under Jest, both as the base has them: the config and .env are still
-copied, but the test's own directory is not, so a failure there is the base's own. Playwright
-serves on <port>+1, Jest ignores the port. Only the tests whose titles match -g run when it
-is given. The worktree is removed afterwards, whatever happened.
+`.test.ts(x)` runs under the base's unit runner, Jest or Vitest, both as the base has them:
+the config and .env are still copied, but the test's own directory is not, so a failure there
+is the base's own. Playwright serves on <port>+1, unit tests ignore the port. Only the tests
+whose titles match -g run when it is given. The worktree is removed afterwards, whatever happened.
 
 Packages: when package.json, pnpm-lock.yaml and the Prisma schema are the same at the base as
 here, the worktree links this checkout's node_modules and installs nothing. Otherwise it
@@ -36,6 +36,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '_lib'))
+from loop import unit_cmd  # noqa: E402
 
 CONFIG = 'playwright.validation.config.ts'
 # Whatever changes the installed packages or the generated Prisma client.
@@ -122,13 +125,13 @@ def main():
 
     logs = tempfile.mkdtemp(prefix='base-run-')
     log = os.path.join(logs, 'playwright.log')
-    if re.search(r'\.test\.[jt]sx?$', a.spec):
-        cmd = ['pnpm', 'exec', 'jest', a.spec] + (['-t', a.grep] if a.grep else [])
-    else:
-        project = 'validation' if a.spec.startswith(VALIDATION_DIR) else 'regression'
-        cmd = ['pnpm', 'exec', 'playwright', 'test', '-c', CONFIG, f'--project={project}', a.spec]
-        cmd += ['-g', a.grep] if a.grep else []
+    project = 'validation' if a.spec.startswith(VALIDATION_DIR) else 'regression'
+    cmd = ['pnpm', 'exec', 'playwright', 'test', '-c', CONFIG, f'--project={project}', a.spec]
+    cmd += ['-g', a.grep] if a.grep else []
     with worktree(a.base, a.spec, logs) as tree:
+        if re.search(r'\.test\.[jt]sx?$', a.spec):
+            # The base's runner: it may predate a move from Jest to Vitest.
+            cmd = unit_cmd([a.spec], a.grep, root=tree)
         code = run(cmd, tree, log, {'VALIDATION_PORT': str(a.port + 1)})
     with open(log) as f:
         lines = [re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', l) for l in f.read().splitlines()]

@@ -18,6 +18,7 @@
     python3 <plugin root>/loop/_lib/loop.py inert <base commit>
     python3 <plugin root>/loop/_lib/loop.py baseline <feature> <base commit>
     python3 <plugin root>/loop/_lib/loop.py run <name> [--grep '<regex>'] [--tail <n>] [--count] -- <command>...
+    python3 <plugin root>/loop/_lib/loop.py unit [<test file>...] [-t '<title regex>'] [--related]
     python3 <plugin root>/loop/_lib/loop.py port <start>
 
 Why a script. In a worktree-isolated session Claude Code refuses any Bash command that names
@@ -78,26 +79,35 @@ carry prints `carry <n>` when the latest validation passed at the current last c
 a round at that same code ran the regression suite green, so a final validation would only
 repeat it. Whole comment lines changed since then (`// …`, or a `/* … */` or JSX `{/* … */}`
 on one line) do not count as a change, so a review fix that only rewrote comments carries.
-A fix that changed only unit tests the jest gate runs (`*.test.*` or `*.spec.*` outside tests/)
-prints `carry <n>, rerun lint tsc jest: …`: those gates are all it can move.
+A fix that changed only unit tests the unit gate runs (`*.test.*` or `*.spec.*` outside tests/)
+prints `carry <n>, rerun lint tsc unit: …`: those gates are all it can move.
 After a blocked validation it prints `report:` when nothing outside docs has changed since and
 every blocking finding is now declined: the reporter can rule without a new run.
 Otherwise it prints `validate:` and why.
 inert lists every changed line under src since the base commit that is not a comment or blank,
 folding a deleted `export` declaration into one `deleted export <name>` line, then a count.
-baseline prints the jest and tsc gate lines of an evidence file whose Commit is the last code
-commit at the base, which the previous task's validation already ran, or `run`.
+baseline prints the unit and tsc gate lines of an evidence file whose Commit is the last code
+commit at the base, which the previous task's validation already ran, or `run`. A `- jest:`
+line, from a run that predates the unit gate, stands for the unit line.
 run sends a command's output to a log file and prints only the lines matching --grep, the last
 --tail of them, or their --count, then the exit code and the log's path. A run named
 `regression` also prints `- regression: <passed> passed of <total>` from Playwright's summary,
 skipped tests left out, for the evidence to paste verbatim, with `; exit <code>` after it when
 the run exited non-zero, which carry never counts as green.
+unit runs the unit tests, Jest or Vitest alike, and prints each failing file as `FAIL <file>`,
+then `- unit: <failed> failed of <total> files` for the evidence, with `; exit <code>` after it
+when the run exited non-zero, then the exit code and the log's path. With no files it runs
+`pnpm test`. With files it runs only those, and only the tests whose titles match -t, and
+prints each failing test as `✕ <title>` with the first lines of its error. --related runs the
+tests that import the files instead. The runner comes from package.json: the `test` script's
+`vp`, `vitest` or `jest`, or else a `vite-plus` or `vitest` dependency, or else Jest.
 port prints the first port from <start>, stepping by 2, where nothing answers on it or on the
 one above it, so a validator never waits on a server another checkout left running.
 """
 import argparse
 import contextlib
 import glob
+import json
 import os
 import re
 import socket
@@ -638,19 +648,19 @@ def cmd_carry(a):
     elif not green or not all(UNIT_TEST.match(f) for f in code_changed(green[1], ':!tests/validation')):
         print(f'validate: no green regression run at {commit}')
     elif tests:
-        print(f'carry {n}, rerun lint tsc jest: only test files changed since')
+        print(f'carry {n}, rerun lint tsc unit: only test files changed since')
     else:
         print(f'carry {n}' + (', only comment lines changed since' if code else ''))
 
 
 # A whole line that is one comment: `// …`, or a `/* … */` or JSX `{/* … */}` that opens and
 # closes on it. A directive is code, and so is a block comment that spans lines.
-LINE_COMMENT = re.compile(r'^\s*((?!.*(@ts-|eslint|prettier|istanbul|jest-))'
+LINE_COMMENT = re.compile(r'^\s*((?!.*(@ts-|eslint|prettier|istanbul|jest-|vitest-))'
                           r'(//|/\*((?!\*/).)*\*/\s*$|\{/\*((?!\*/).)*\*/\}\s*$)|$)')
 NOT_LINES = ('Binary files', 'rename ', 'old mode', 'new file', 'deleted file')
 
 
-# A unit test the jest gate runs: `*.test.ts(x)` or `*.spec.ts(x)` outside tests/, which holds
+# A unit test the unit gate runs: `*.test.ts(x)` or `*.spec.ts(x)` outside tests/, which holds
 # the Playwright specs.
 UNIT_TEST = re.compile(r'^(?!tests/).*\.(test|spec)\.[jt]sx?$')
 
@@ -720,18 +730,24 @@ def cmd_baseline(a):
         at = m and run('git', 'rev-parse', '-q', '--verify', f'{m.group(1)}^{{commit}}', check=False).stdout.strip()
         if code and at == code:
             for line in text.splitlines():
-                if (g := re.match(r'- (jest|tsc): ', line)) and 'carried' not in line:
-                    found.setdefault(g.group(1), line)
-    print(f"{found['jest']}\n{found['tsc']}" if len(found) == 2 else 'run')
+                if (g := re.match(r'- (unit|jest|tsc): ', line)) and 'carried' not in line:
+                    found.setdefault('tsc' if g.group(1) == 'tsc' else 'unit', line)
+    print(f"{found['unit']}\n{found['tsc']}" if len(found) == 2 else 'run')
+
+
+def logged(name, cmd):
+    """Run cmd with its output to <tmp>/<name>.log: (exit code, log path)."""
+    path = os.path.join(tempfile.mkdtemp(prefix='run-'), f'{name}.log')
+    with open(path, 'w') as f:
+        # No stdin, so a bare `vitest` runs once instead of watching.
+        code = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT).returncode
+    return code, path
 
 
 def cmd_run(a):
     if not a.cmd:
         raise Fail('run needs a command after --.')
-    out = tempfile.mkdtemp(prefix='run-')
-    path = os.path.join(out, f'{a.name}.log')
-    with open(path, 'w') as f:
-        code = subprocess.run(a.cmd, stdout=f, stderr=subprocess.STDOUT).returncode
+    code, path = logged(a.name, a.cmd)
     lines = read(path).splitlines()
     if a.grep:
         lines = [l for l in lines if re.search(a.grep, l)]
@@ -750,6 +766,72 @@ def cmd_run(a):
             # A non-zero exit is never green, whatever the counts say.
             failed = f'; exit {code}' if code else ''
             print(f'- regression: {counts.get("passed", 0)} passed of {sum(counts.values())}{failed}')
+    print(f'exit {code}, log {path}')
+
+
+def unit_runner(root='.'):
+    """The project's unit test runner, `vp`, `vitest` or `jest`, from its package.json."""
+    try:
+        pkg = json.loads(read(os.path.join(root, 'package.json')))
+    except (OSError, ValueError):
+        pkg = {}
+    if m := re.search(r'\b(vp|vitest|jest)\b', pkg.get('scripts', {}).get('test', '')):
+        return m.group(1)
+    deps = {**pkg.get('dependencies', {}), **pkg.get('devDependencies', {})}
+    return 'vp' if 'vite-plus' in deps else 'vitest' if 'vitest' in deps else 'jest'
+
+
+# `run` so Vitest never starts watching.
+UNIT_FILES = {'jest': ['jest'], 'vitest': ['vitest', 'run'], 'vp': ['vp', 'test', 'run']}
+UNIT_RELATED = {'jest': ['jest', '--findRelatedTests'], 'vitest': ['vitest', 'related', '--run'],
+                'vp': ['vp', 'test', 'related']}
+
+
+def unit_cmd(files=(), title=None, related=False, root='.'):
+    """The command that runs these unit test files, or the tests related to them, or all."""
+    if not files:
+        return ['pnpm', 'test']
+    runner = unit_runner(root)
+    return (['pnpm', 'exec', *(UNIT_RELATED if related else UNIT_FILES)[runner], *files]
+            + (['-t', title] if title else []))
+
+
+# Jest prints `FAIL <file>` and `  ● <title>`; Vitest ` FAIL  <file> > <title>`, or
+# ` FAIL  <file> [ <file> ]` when the file fails to load.
+FAILED = re.compile(r'^ ?FAIL\s+(\S+)( > .+| \[ .+)?')
+JEST_TEST = re.compile(r'^\s+● (?!Console)(.+)')
+# What ends a failure's message: its source excerpt, its stack, a separator or the next result.
+MESSAGE_END = re.compile(r'^\s*(>?\s*\d+\s*\||at |❯ |⎯)|^ ?(PASS|FAIL) |^\s*(Test Suites:|Test Files )')
+# Jest: `Test Suites: 2 failed, 1 passed, 3 total`. Vitest: ` Test Files  2 failed | 1 passed (3)`.
+FILES_SUMMARY = re.compile(r'^\s*(Test Suites:|Test Files ).*?(\d+) total|^\s*Test Files .*\((\d+)\)')
+
+
+def cmd_unit(a):
+    if a.related and not a.files:
+        raise Fail('unit --related needs the files whose tests to run.')
+    code, path = logged('unit', unit_cmd(a.files, a.title, a.related))
+    lines = [re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', l) for l in read(path).splitlines()]
+    files, details, take, summary = [], [], 0, None
+    for l in lines:
+        failed, test = FAILED.match(l), JEST_TEST.match(l)
+        if failed and failed.group(1) not in files:
+            files.append(failed.group(1))
+        if (failed and failed.group(2)) or test:
+            details.append(f'✕ {test.group(1) if test else l.split("FAIL", 1)[1].strip()}')
+            take = 8
+        elif take and MESSAGE_END.match(l):
+            take = 0
+        elif take and l.strip():
+            details.append(f'    {l.strip()}')
+            take -= 1
+        if m := FILES_SUMMARY.match(l):
+            failed_files = re.search(r'(\d+) failed', l)
+            summary = f'{failed_files.group(1) if failed_files else 0} failed of {m.group(2) or m.group(3)} files'
+    for f in files:
+        print(f'FAIL {f}')
+    for d in details if a.files else []:
+        print(d)
+    print(f'- unit: {summary or "no summary"}' + (f'; exit {code}' if code else ''))
     print(f'exit {code}, log {path}')
 
 
@@ -826,6 +908,10 @@ def main(argv=None):
     s.add_argument('--grep')
     s.add_argument('--tail', type=int)
     s.add_argument('--count', action='store_true')
+    s = sub.add_parser('unit')
+    s.add_argument('files', nargs='*')
+    s.add_argument('-t', dest='title')
+    s.add_argument('--related', action='store_true')
     sub.add_parser('port').add_argument('start', type=int)
     argv = sys.argv[1:] if argv is None else argv
     split = argv.index('--') if '--' in argv else len(argv)
