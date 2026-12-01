@@ -259,17 +259,23 @@ def test_row_whose_commit_fails_leaves_no_row(repo):
     assert open(os.path.join(repo, f'{run_dir}/log.md')).read().count('| survey |') == 1
 
 
-def test_start_syncs_tooling_that_differs_from_master(repo):
+def test_start_syncs_master_tooling_but_keeps_the_features_own(repo):
     attributed(repo)
-    write(repo, 'tests/validation/README.md', 'gone on master\n')
-    write(repo, 'playwright.validation.config.ts', 'branch copy\n')
-    git(repo, 'add', '.')
-    git(repo, 'commit', '-q', '-m', 'branch tooling')
+    git(repo, 'checkout', '-q', 'master')
+    write(repo, 'tests/validation/README.md', 'master readme\n')
+    write(repo, 'playwright.validation.config.ts', 'master v2\n')
+    loop(repo, 'commit', 'chore: master tooling', 'tests', 'playwright.validation.config.ts')
+    git(repo, 'push', '-q', 'origin', 'master')
+    git(repo, 'checkout', '-q', FEATURE)
+    write(repo, 'playwright.validation.config.ts', 'feature copy\n')
+    loop(repo, 'commit', 'feat: tooling', 'playwright.validation.config.ts')
     loop(repo, 'start', FEATURE, '02', f'{FEATURE}-task-02')
-    assert 'task branch created, loop tooling synced from master |' in open(
+    assert ("task branch created, loop tooling synced from master, feature's own "
+            'playwright.validation.config.ts kept |') in open(
         os.path.join(repo, f'docs/tasks/{FEATURE}/runs/02/log.md')).read()
-    assert git(repo, 'diff', 'origin/master', 'HEAD', '--stat', '--', 'tests', 'playwright.validation.config.ts') == ''
-    assert not os.path.exists(os.path.join(repo, 'tests/validation/README.md'))
+    assert open(os.path.join(repo, 'tests/validation/README.md')).read() == 'master readme\n'
+    assert open(os.path.join(repo, 'playwright.validation.config.ts')).read() == 'feature copy\n'
+    assert git(repo, 'status', '--porcelain') == ''
 
 
 def test_start_refuses_an_existing_log(repo):

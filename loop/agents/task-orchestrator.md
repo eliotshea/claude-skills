@@ -48,9 +48,7 @@ Your hand-back tool delivers one message and refuses every later call, so call i
   handoff-format.md and commits it as row 0. The skills, agents and scripts come from the
   plugin, so you and every agent run the same copy. The project's own loop files
   (`playwright.validation.config.ts`, `tests/validation/README.md`) come from the worktree;
-  start makes them match master. When the branch's copy of those differs from master's, the
-  same commit replaces it with master's, and row 0's Result says `loop tooling synced from
-  master`. Once it has printed the commit, route on the log (see "Routing on a result").
+  the same commit takes master's copy of any the feature branch has not changed itself. Once it has printed the commit, route on the log (see "Routing on a result").
 - **`resume`.** The task branch is checked out and its log has rows. Go to "Resuming".
 - **`answer`.** The prompt adds `Answer: <the human's words>`. The last row is `escalated`.
   Go to "Applying the answer".
