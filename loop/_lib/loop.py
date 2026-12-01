@@ -797,8 +797,9 @@ def unit_cmd(files=(), title=None, related=False, root='.'):
 
 
 # Jest prints `FAIL <file>` and `  ● <title>`; Vitest ` FAIL  <file> > <title>`, or
-# ` FAIL  <file> [ <file> ]` when the file fails to load.
-FAILED = re.compile(r'^ ?FAIL\s+(\S+)( > .+| \[ .+)?')
+# ` FAIL  <file> [ <file> ]` when the file fails to load. Either may put a project's name,
+# `server` or `|server|`, before the file.
+FAILED = re.compile(r'^ ?FAIL\s+(?:[^\s/.]+\s+)?(\S+)( > .+| \[ .+)?')
 JEST_TEST = re.compile(r'^\s+● (?!Console)(.+)')
 # What ends a failure's message: its source excerpt, its stack, a separator or the next result.
 MESSAGE_END = re.compile(r'^\s*(>?\s*\d+\s*\||at |❯ |⎯)|^ ?(PASS|FAIL) |^\s*(Test Suites:|Test Files )')
@@ -817,8 +818,10 @@ def cmd_unit(a):
         if failed and failed.group(1) not in files:
             files.append(failed.group(1))
         if (failed and failed.group(2)) or test:
-            details.append(f'✕ {test.group(1) if test else l.split("FAIL", 1)[1].strip()}')
-            take = 8
+            heading = f'✕ {test.group(1) if test else l.split("FAIL", 1)[1].strip()}'
+            # Jest repeats every failure under `Summary of all failing tests`.
+            take = 0 if heading in details else 8
+            details += [heading] if take else []
         elif take and MESSAGE_END.match(l):
             take = 0
         elif take and l.strip():

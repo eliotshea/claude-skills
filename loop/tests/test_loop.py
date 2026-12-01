@@ -799,6 +799,15 @@ def test_unit_reads_a_failing_jest_run_the_same_way(repo):
     assert out[out.index('✕ Test suite failed to run') + 1] == "    Cannot find module './nope' from 'src/zzload.test.ts'"
 
 
+def test_unit_skips_a_jest_projects_name_and_its_failure_summary(repo):
+    fake_pnpm(repo, 'jest-projects-fail.txt', 1, 'jest --coverage --config ./jest.config.ts')
+    out = loop(repo, 'unit', 'src/zz/zz.test.ts').stdout.splitlines()
+    assert out[:5] == ['FAIL src/zz/zz.test.ts', '✕ sum › adds two numbers',
+                       '    expect(received).toBe(expected) // Object.is equality', '    Expected: 3', '    Received: 2']
+    assert out.count('✕ sum › adds two numbers') == 1
+    assert out[-2] == '- unit: 1 failed of 2 files; exit 1'
+
+
 def test_unit_a_clean_exit_with_no_summary_is_not_a_pass(repo):
     fake_pnpm(repo, '../../conftest.py', 1, 'vp test')  # output with no runner summary
     assert loop(repo, 'unit').stdout.splitlines()[0] == '- unit: no summary; exit 1'
