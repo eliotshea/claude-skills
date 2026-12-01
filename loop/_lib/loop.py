@@ -670,6 +670,14 @@ def code_changed(since, *exclude):
 
 COMMENT = re.compile(r'^\s*(//|/\*|\*|\{/\*|$)')
 EXPORT = re.compile(r'^\s*export (?:const|let|var|function|type|interface|enum|class) (\w+)')
+# A deleted statement goes on past a line with open brackets, a line that ends in an operator,
+# or a line followed by one that starts with an operator.
+CONTINUES = re.compile(r'(=>|[=,|&(\[{:?])\s*$')
+LEADS = re.compile(r'-\s*[|&.?:]')
+
+
+def brackets(text):
+    return sum(map(text.count, '([{')) - sum(map(text.count, ')]}'))
 
 
 def inert(base):
@@ -690,13 +698,12 @@ def inert(base):
             comments += 1
             continue
         if sign == '-' and (m := EXPORT.match(text)):
-            # The rest of the deleted statement: the removed lines up to the one that ends it,
-            # outside any braces it opened.
-            depth = text.count('{') - text.count('}')
-            while ((depth > 0 or not text.rstrip().endswith((';', '}'))) and i < len(lines)
-                   and lines[i].startswith('-') and not lines[i].startswith('--- ')):
+            # The rest of the deleted statement: the removed lines up to the one that ends it.
+            depth = brackets(text)
+            while (i < len(lines) and lines[i].startswith('-') and not lines[i].startswith('--- ')
+                   and (depth > 0 or CONTINUES.search(text) or LEADS.match(lines[i]))):
                 text = lines[i][1:]
-                depth += text.count('{') - text.count('}')
+                depth += brackets(text)
                 i += 1
             others.append(f'{file}: deleted export {m.group(1)}')
             continue

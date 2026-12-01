@@ -729,6 +729,18 @@ def test_inert_folds_a_deleted_export(repo):
     assert out[-1] == 'inert: 1 comment lines, 3 other changes'
 
 
+def test_inert_gives_each_semicolon_free_deleted_export_its_own_line(repo):
+    attributed(repo)
+    write(repo, 'src/a.ts', 'export const xs: string[] = []\n\nexport function gone() {\n  return 1\n}\n'
+          'export type T =\n  | A\n  | B\nexport const n = 1\nconst kept = 1\n')
+    base = loop(repo, 'commit', 'feat: a', 'src/a.ts').stdout.split()[0]
+    write(repo, 'src/a.ts', 'const kept = 1\n')
+    loop(repo, 'commit', 'chore: a', 'src/a.ts')
+    assert loop(repo, 'inert', base).stdout.splitlines() == [
+        'src/a.ts: deleted export xs', 'src/a.ts: deleted export gone', 'src/a.ts: deleted export T',
+        'src/a.ts: deleted export n', 'inert: 1 comment lines, 4 other changes']
+
+
 def test_baseline_copies_the_previous_tasks_gates_at_the_same_code(repo):
     attributed(repo)
     write(repo, 'src/a.ts', 'export const a = 1;\n')
