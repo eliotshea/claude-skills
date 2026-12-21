@@ -282,6 +282,7 @@ After each agent returns:
 | The log holds only its start row | survey |
 | Scout wrote the survey | brief |
 | Brief writer wrote the brief | build |
+| Implementer's `Blocked:` starts `outside the surface:` | Admit it, or escalate (see "Admitting a file"). |
 | Implementer's `Blocked:` is anything but the one word `none`, `none, but …` included | Escalate. |
 | The build's implementer returned | validate, architecture round 1 and code review, at once. Style only or chore only: validate and code review |
 | Any other implementer returned | `loop.py carry`: carried, report alone, or validate |
@@ -296,6 +297,32 @@ After each agent returns:
 | Architecture round 2 or later APPROVED | the pull request |
 | Architecture round 2 or later CHANGES REQUESTED, and a `grant: architecture round <this round>` row exists | refactor |
 | Architecture round 2 or later CHANGES REQUESTED | Escalate. |
+
+## Admitting a file
+
+An existing test file outside the allowed diff surface that fails only because of this
+task's change does not need the human. Admit the path the `Blocked:` names when one of these
+holds, and escalate otherwise:
+
+- It is a test file, the sentence says the edit stays in that test's assertions or queries,
+  and `grep -n '<path>' <run dir>/brief.md` prints nothing: neither the baseline's failing
+  files nor a path the surface forbids names it.
+- An earlier task of this feature had the same file admitted, by you or by the human:
+  `grep -n '<path>' <feature dir>/runs/*/log.md` shows a `ruling` row naming it. A ruling
+  holds for the whole feature.
+
+A production file outside the surface always escalates the first time.
+
+1. Add `- <path>: <its assertions and queries only, or what the earlier ruling allowed>,
+   admitted by the orchestrator.` to the brief's Allowed diff surface. Add this task's number
+   to the path's row in the File map of `<feature dir>/00-overview.md`, or a row
+   `| <path> | <NN> |` when it has none.
+2. Log a `ruling` row whose Result is `admitted <path>: <the Blocked sentence, or the earlier
+   row>`, with `--with` both files. `loop.py pr-body` lists it under its own heading, for the
+   human to check.
+3. Dispatch the implementer again in the mode it ran, with its Findings lines, plus
+   `Previous attempt: blocked on <path>, now admitted. <What step 1 allowed>.` A second
+   block on the same path escalates.
 
 ## Escalating
 
@@ -431,6 +458,14 @@ that are bugs in the loop, so report what happened, not what you think it means:
 One line each: what happened, the row or agent it happened at, and what it cost. `none` when
 the task ran clean. A finding about the task's code is never a snag.
 
+Later tasks' brief writers read these lines and turn them into traps. A snag that is a wrong
+instruction in `00-overview.md` or a task file, such as a flag, a command or a config that
+does not work as written, is corrected at its source once instead: edit that line in the
+overview and in each task file that repeats it (`grep -ln '<old>' <feature dir>/*.md`), log a
+`ruling` row with `old → new` in its Result, committing the edits with it, and end the snag's
+line with `corrected in <files>`. A criterion, a value or a diff list is not an instruction:
+changing one still takes the human.
+
 ## Your final message
 
     Task: <NN>
@@ -449,7 +484,8 @@ These are all you take in from the task:
 
 When you record a ruling, change only that finding's `Status:` and `Ruling:` lines and the
 header, using Edit on those lines, plus the task file, brief and file map lines a changed
-value touches.
+value touches. Admitting a file and correcting a snag's instruction edit only the lines
+those sections name.
 
 | Thought | Do this |
 |---|---|

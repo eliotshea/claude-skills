@@ -937,3 +937,21 @@ def test_inert_names_a_deleted_file(repo):
     git(repo, 'rm', '-q', 'src/gone.ts')
     loop(repo, 'commit', 'chore: drop it')
     assert loop(repo, 'inert', base).stdout.splitlines()[0] == 'src/gone.ts: - const a = 1;'
+
+
+def test_pr_body_lists_the_files_the_orchestrator_admitted(repo):
+    attributed(repo)
+    write(repo, f'{RUN}/brief.md', '## For the PR\nB\n')
+    write(repo, f'{RUN}/validation-1.md', report('Validation', 1, '## For the PR\nV\n'))
+    write(repo, f'{RUN}/log.md', (
+        '| # | Stage | Agent | Code | Result | File | Context | Tools | Min |\n'
+        '|---|---|---|---|---|---|---|---|---|\n'
+        '| 3 | build | task-implementer | abc | blocked | | | | |\n'
+        '| 4 | ruling | orchestrator | abc | admitted tests/app/list.spec.ts: counts rows task 04 adds | | | | |\n'))
+    loop(repo, 'pr-body', FEATURE, '04')
+    body = open(os.path.join(repo, f'{RUN}/pr-body.md')).read()
+    assert ('## Admitted without you, for you to check\n'
+            '- Row 4: admitted tests/app/list.spec.ts: counts rows task 04 adds\n') in body
+    write(repo, f'{RUN}/log.md', '| 3 | build | task-implementer | abc | blocked | | | | |\n')
+    loop(repo, 'pr-body', FEATURE, '04')
+    assert 'Admitted' not in open(os.path.join(repo, f'{RUN}/pr-body.md')).read()
