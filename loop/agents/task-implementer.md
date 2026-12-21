@@ -26,7 +26,10 @@ to address in it. The brief is `<run dir>/brief.md`.
 ## In every mode
 
 - The task file is the contract. `DECISIONS.md` outranks the issue. Stay inside the brief's
-  Allowed diff surface.
+  Allowed diff surface. When the task cannot finish without changing a file outside it, stop
+  with `Blocked: outside the surface: <path>, <why>.` For an existing test that fails only
+  because of this task's change, say which assertions or queries need to change and that the
+  edit stays in them. The orchestrator can admit such a test without the human.
 - The brief's Seams under test are the agreed seams the tdd skill asks for, so start without
   confirming them. If a seam the brief names does not exist or cannot be tested, stop and say
   so in `Blocked:` rather than inventing another.

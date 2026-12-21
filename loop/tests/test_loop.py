@@ -919,7 +919,7 @@ def test_pr_body_lists_the_files_the_orchestrator_admitted(repo):
         '| # | Stage | Agent | Code | Result | File | Context | Tools | Min |\n'
         '|---|---|---|---|---|---|---|---|---|\n'
         '| 3 | build | task-implementer | abc | blocked | | | | |\n'
-        '| 4 | build | orchestrator | abc | admitted tests/app/list.spec.ts: counts rows task 04 adds | | | | |\n'))
+        '| 4 | ruling | orchestrator | abc | admitted tests/app/list.spec.ts: counts rows task 04 adds | | | | |\n'))
     loop(repo, 'pr-body', FEATURE, '04')
     body = open(os.path.join(repo, f'{RUN}/pr-body.md')).read()
     assert ('## Admitted without you, for you to check\n'
