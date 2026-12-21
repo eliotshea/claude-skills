@@ -574,6 +574,12 @@ def test_run_regression_reads_counts_behind_cursor_codes_and_flags_a_failed_exit
     assert lines[1] == '- regression: 3 passed of 3; exit 1'
 
 
+def test_run_regression_counts_a_test_that_passed_on_retry(repo):
+    summary = 'print("  1 flaky"); print("    [regression] a.spec.ts:3:1 > a"); print("  3 passed (1m)")'
+    lines = loop(repo, 'run', 'regression', '--tail', '1', '--', sys.executable, '-c', summary).stdout.splitlines()
+    assert lines[1] == '- regression: 4 passed of 4, 1 flaky'
+
+
 # round-plan, carry and inert
 
 CODE = f'docs/tasks/{FEATURE}/runs/05'
@@ -726,6 +732,40 @@ def test_round_plan_runs_regression_for_an_inert_task_that_is_not_chore_only(rep
     assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: due\n'
 
 
+def test_round_plan_scopes_regression_to_the_features_specs(repo):
+    attributed(repo)
+    write(repo, 'tests/app/old.spec.ts', 'old\n')
+    write(repo, 'tests/validation/README.md', '# V\n\n## Shared files\n\n- `src/shared/*`\n- `package.json`\n\n## Layout\n`src/*`\n')
+    loop(repo, 'commit', 'test: master', 'tests')
+    git(repo, 'push', '-q', 'origin', f'{FEATURE}:master')
+    git(repo, 'fetch', '-q')
+    write(repo, 'tests/app/feat.spec.ts', 'feat\n')
+    write(repo, 'src/a.ts', 'export const a = 1;\n')
+    base = loop(repo, 'commit', 'feat: a', 'src', 'tests').stdout.split()[0]
+    write(repo, f'{CODE}/brief.md', f'# Brief: task 05\nBase: {FEATURE} @ {base}\n')
+    write(repo, 'src/b.ts', 'export const b = 1;\n')
+    loop(repo, 'commit', 'feat: b', 'src', CODE)
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: scoped tests/app/feat.spec.ts\n'
+    evidence(repo, 1, '- regression: 1 passed of 2')
+    evidence(repo, 2, '- regression: 2 passed of 2, 1 flaky')
+    # A fix inside the green round's diff carries it, one outside does not.
+    write(repo, 'src/b.ts', 'export const b = 2;\n')
+    loop(repo, 'commit', 'fix: b', 'src')
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: carried 2\n'
+    write(repo, 'src/c.ts', 'export const c = 1;\n')
+    loop(repo, 'commit', 'fix: c', 'src')
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: scoped tests/app/feat.spec.ts\n'
+    write(repo, 'src/shared/d.ts', 'export const d = 1;\n')
+    loop(repo, 'commit', 'fix: d', 'src')
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: due\n'
+
+
+def test_round_plan_never_carries_a_flaky_run_that_exited_non_zero(repo):
+    attributed(repo)
+    evidence(repo, 1, '- regression: 3 passed of 3, 1 flaky; exit 1')
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: carried 1\nregression: due\n'
+
+
 def test_inert_folds_a_deleted_export(repo):
     attributed(repo)
     write(repo, 'src/a.ts', 'export function gone(\n  x: number,\n) {\n  return x;\n}\nexport const kept = 1;\n')
@@ -852,6 +892,7 @@ def test_port_skips_a_pair_with_a_listener(tmp_path):
         start = taken - taken % 2  # the listener holds start or start + 1
         out = int(sh(str(tmp_path), sys.executable, LOOP, 'port', str(start)))
     assert out != start and (out - start) % 2 == 0
+
 
 
 # The open issues of 2026-12: #59, #60, #61, #64

@@ -81,7 +81,8 @@ still cannot tell after a rerun, that item is `unverified` and it gets a finding
 9. **Failures outside the diff.** A failing unit test file or regression spec that is not in
    `git diff --name-only <base commit>..HEAD` is judged by its `outside diff` line under Notes,
    not by its first run.
-   - Passed alone or in the suite rerun: a flake, not a finding. Say so under Observations
+   - Passed alone or in the suite rerun, or a regression spec the line counts as flaky
+     because it passed on its retry: a flake, not a finding. Say so under Observations
      and add `- Known flake: <file>, passed on rerun` under `## For the PR`.
    - Failed every rerun and failed at base: not this task's, and not a finding. Say so under
      Observations and add `- Fails at base too: <file>` under `## For the PR`. A regression
@@ -153,7 +154,8 @@ Items whose method is `code-read` or `command` and whose files are untouched in 
 diff are `carried`. The evidence file's Diff section lists what changed.
 
 When `Final:` is yes, this round is what the pull request claims. The Gates line must show the
-regression suite ran, at this round or carried from a round at the same code. A chore-only
+regression suite ran, whole or `scoped` as `round-plan` said, at this round or carried from an
+earlier round. A chore-only
 task's line may instead say it was not run because the `inert` item lists nothing but comments
 and deleted exports, with the touched `tests/app/` specs passing: check that item before you
 accept it. Any other regression line on a final round is a finding.

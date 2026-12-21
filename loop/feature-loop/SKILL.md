@@ -261,9 +261,17 @@ pull request that is clean and marked ready.
    removes those files, so after it these numbers are only in your context: a session resumed
    past the cleanup points the human at the comments instead.
 2. **Clean up.** Run "Cleanup". It is the last task on the feature branch.
-3. **Mark it ready.** The feature pull request was opened as a draft. Now that it holds
-   every task and no run files, `gh pr ready <feature pull request number>`. It changes
-   nothing on a pull request that is already ready.
+3. **Mark it ready.** A task whose diff touched no shared file ran only the feature's own
+   specs, so run the whole regression suite once first, on the port `loop.py port 3100`
+   prints:
+
+       VALIDATION_PORT=<port> python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run regression --tail 40 -- pnpm exec playwright test -c playwright.validation.config.ts --project=regression
+
+   When its `- regression:` line shows a test that failed, do not mark it ready: tell the
+   human which specs failed and the log path, and stop. The feature pull request was opened
+   as a draft. Now that it holds every task and no run files,
+   `gh pr ready <feature pull request number>`. It changes nothing on a pull request that is
+   already ready.
 4. Stop and tell the human: the feature pull request's URL
    (`gh pr list --base master --head <feature-branch> --json url -q '.[].url'`), and that it
    is cleaned up and ready for review; that each task's result, disputed findings and
