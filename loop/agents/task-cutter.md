@@ -72,7 +72,8 @@ plan-format.md's "Task files" lists, in order.
 - **Every criterion has a kind.** `[logic]`, `[style]` or `[chore]`, by plan-format.md's
   "Logic and style". Logic gets a seam and a `## Tests` entry. Style gets neither: it gets a
   view under `How to validate`, and it says what the user sees in numbers, not the class
-  string. Chore gets neither: a command or a code read proves it. Split a criterion that is
+  string. Give sizes in CSS pixels: the pictures are taken at 1x, so a measurement on 2x
+  pictures cannot be made. Chore gets neither: a command or a code read proves it. Split a criterion that is
   both. A task whose criteria are all style is a task the loop builds without a test, so do
   not invent a seam to give it one.
 - **Cut cleanup as chore.** Deleting dead code, comments made false by an earlier task, or a

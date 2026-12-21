@@ -176,9 +176,15 @@ Its final message is four lines: `Task:`, `Result:`, `Why:` when it did not fini
    the message say, and wait.
    - `Result: escalated` or `stopped`: note the snags (step 4), then go to "Escalations".
 2. **Post the body** on the feature branch's pull request into `master` (Setup, step 6),
-   where the human reviews:
+   where the human reviews. The pictures stay on the task's pull request: every embedded
+   picture is a request, and one page holding every task's pictures hits GitHub's rate limit.
+   This prints the path of a copy whose Before and after table is a link to that pull request:
 
-       gh api repos/{owner}/{repo}/issues/<feature pull request number>/comments -F body=@<run dir>/pr-body.md
+       python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py pr-comment <feature> <NN> <number>
+
+   Post that copy:
+
+       gh api repos/{owner}/{repo}/issues/<feature pull request number>/comments -F body=@<the path it printed>
 
 3. **Merge** the task's pull request yourself:
 
@@ -192,7 +198,7 @@ Its final message is four lines: `Task:`, `Result:`, `Why:` when it did not fini
 
    No human reads a task's pull request before it merges. Its validation and both reviews are
    its gate, and what is left for a human (disputed findings, the before and after pictures)
-   is in that comment.
+   is in that comment or one click from it.
 4. **Note the snags.** See "Snags and loop bugs".
 5. Go to "Find where you are", step 2.
 

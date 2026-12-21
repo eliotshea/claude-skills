@@ -104,7 +104,13 @@ would have to expose.
    view the task file calls full page. `mask` anything that moves on its own, such as a clock
    or a playing waveform, or every run will differ. A mask is as big as the element it covers, so it moves too when
    that element is text that differs between runs, such as the signed-in user's email in the
-   header: hide that text instead, as the README's skeleton does.
+   header: hide that text instead. Every view calls the helper `tests/validation/README.md`
+   names for this, and never a copy of its own. When a view still differs from run to run
+   because the helper misses something, hide that one thing in the spec and say so in the
+   evidence: the helper is the project's to extend.
+   The shots project sets `animations: "disabled"`, which runs a finite animation to its end.
+   For a view the task file says holds mid-animation, pass `animations: "allow"` and pause it
+   at the time the criterion names with `document.getAnimations()` before the screenshot.
 
    A criterion measured against the base commit (the brief marks it `script, base`), such as
    "the picture keeps its size", needs numbers from the base. Give it a test titled

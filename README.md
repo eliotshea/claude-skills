@@ -65,8 +65,11 @@ The `loop/` skills need the plugin: they call their scripts and agents through i
 `feature-plan` and `feature-loop` assume a pnpm project with Jest or Vitest and Playwright, on a
 `master` branch, with `gh` signed in. The agents run `pnpm test`, `pnpm exec tsc --noEmit`,
 `pnpm run lint`, `pnpm run build`, and validation specs through a
-`playwright.validation.config.ts` with `validation` and `regression` projects. App specs and
-their fixtures live under `tests/app/`, validation scripts under `tests/validation/<feature>/`,
+`playwright.validation.config.ts` with `validation` and `regression` projects, and a `shots`
+project for `*.shots.spec.ts` that keeps its baseline in `$SHOTS_DIR/before/` and photographs
+at `deviceScaleFactor: 1`. `tests/validation/README.md` names one helper that every shots spec
+calls to hide what differs between runs, such as the signed-in user's name in every layout's
+header. App specs and their fixtures live under `tests/app/`, validation scripts under `tests/validation/<feature>/`,
 plans under `docs/tasks/<feature>/`. Styling and reuse rules come from the project's
 `CLAUDE.md`.
 
