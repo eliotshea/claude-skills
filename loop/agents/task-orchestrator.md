@@ -305,8 +305,8 @@ task's change does not need the human. Admit the path the `Blocked:` names when 
 holds, and escalate otherwise:
 
 - It is a test file, the sentence says the edit stays in that test's assertions or queries,
-  and `grep -n '<path>' <run dir>/brief.md` prints nothing: neither the baseline's failing
-  files nor a path the surface forbids names it.
+  and of the lines `grep -n '<path>' <run dir>/brief.md` prints, none is a baseline failing
+  file or a path the surface forbids. A trap quoting an earlier snag about it does not count.
 - An earlier task of this feature had the same file admitted, by you or by the human:
   `grep -n '<path>' <feature dir>/runs/*/log.md` shows a `ruling` row naming it. A ruling
   holds for the whole feature.
@@ -465,6 +465,10 @@ overview and in each task file that repeats it (`grep -ln '<old>' <feature dir>/
 `ruling` row with `old → new` in its Result, committing the edits with it, and end the snag's
 line with `corrected in <files>`. A criterion, a value or a diff list is not an instruction:
 changing one still takes the human.
+
+An overview whose gates name no lint command, from a plan cut before they did, is corrected
+the same way before your first dispatch: add the `lint` script's command without `--fix`,
+through `pnpm exec`, to its gates.
 
 ## Your final message
 
