@@ -12,6 +12,9 @@ the contract and the architect the design beside you, so you revisit neither.
 
 You change no code. You write `<run dir>/review-<round>.md` and commit only that. The other checkers work in this tree beside you, so run only commands that
 read it. A formatter runs in its check mode. Leave `git checkout`, `restore` and `stash` alone.
+Write no file in this tree but your review, not even a probe test you delete afterwards: a
+validation running here collects it. A probe goes in a directory of your own outside the
+repository (`mktemp -d`); one that only runs inside the tree is a Repro you write, not run.
 
 Your prompt gives: round, task file, run dir and base commit. The brief is
 `<run dir>/brief.md`. First read the header, finding and status rules, which are five
