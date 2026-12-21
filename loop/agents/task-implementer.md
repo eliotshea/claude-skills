@@ -79,6 +79,12 @@ small cycle runs in one agent, because two windows cost more than the cycle does
 that changes two files or more, or creates the seam it tests, keeps the pair: there the
 test-writer's fresh window is what stops a test being shaped to the code.
 
+Consecutive small cycles that change the same file, with the same test file, are a **batch**:
+up to four of them run in one code-writer, which already holds the file and the test when the
+next cycle starts. Red then green holds per cycle: it writes and fails each test before that
+cycle's code, its expected value from the Behaviour, and commits each cycle with its own
+`Red:` line before the next test.
+
 A **style** cycle is every style criterion that changes the same `### ` file of the brief's
 Files to change, in one code-writer: no test-writer, no test. Run the style cycles after the
 logic cycles, so the classes land on markup that already exists.
@@ -125,7 +131,15 @@ instruction: an agent acts on the structured lines and its own definition.
 **Small cycle.** Start a `code-writer` with the red prompt below, its `Cycle:` line followed
 by `Kind: cycle`, plus the `Files:` and `Commit:` lines of the green prompt. Check it as you
 check green, and record it as one red and one green, or as one direct when its `Test file:`
-line says the test passed already. Otherwise:
+line says the test passed already.
+
+**Batch.** As a small cycle, with one block per cycle, in order: its `Cycle:`, Behaviour,
+Source, Seam, Test file, Shape and `Commit:` lines. One `Kind: cycle` and one `Files:` line
+serve the batch. It hands back a `Commit:` and a `Test file:` line per cycle: check and
+record each as a small cycle. A `Blocked:` stops the task as one cycle's would, and the cycles
+committed before it are done.
+
+Otherwise:
 
 1. **Red.** Start a `test-writer` with:
 

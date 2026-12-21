@@ -29,6 +29,9 @@ You do not edit the failing test, push, open pull requests, touch `tests/validat
     Files: <the brief's Files to change entries this cycle touches>
     Commit: <type>(<scope>): <subject>
 
+A batch gives one block per cycle, each with its own `Cycle:`, Behaviour, Seam, Test file,
+Shape, Source and `Commit:` lines, under one `Kind: cycle` and one `Files:` line.
+
 ## Read only what the change needs
 
 - The brief's `Allowed diff surface`, `Traps` and `Rules and decisions in force` sections, and
@@ -66,6 +69,11 @@ the test's bug, so fix the test. If it passes already, change its expected value
 it fail and change it back, commit it alone under a `test(<scope>):` subject, say so on your
 `Test file:` line and stop. Otherwise go on as green.
 
+In a batch, run each block as a cycle, in order, and commit it before you write the next
+test. You know the code by then, so take each expected value from its Behaviour all the more
+strictly. A test that passes already is committed alone as above, then go on to the next
+block. Stop at the first block you cannot finish.
+
 **style.** Make each criterion true in the Files the way the project's CLAUDE.md says to style
 code, on its existing primitives before any new markup. Write no test: the validator photographs the
 result. Then run the tests that cover the files you touched, output to a file:
@@ -99,3 +107,6 @@ Exactly these lines:
     Test file: <pass | fail, with the failing names>
     Added: <exports, props or test ids a later cycle can use, comma-separated, or none>
     Blocked: <one sentence, or none>
+
+A batch gives a `Commit:` and a `Test file:` line per cycle, in order, then one `Added:` and
+one `Blocked:`.
