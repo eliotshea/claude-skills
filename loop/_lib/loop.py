@@ -20,6 +20,7 @@
     python3 <plugin root>/loop/_lib/loop.py run <name> [--grep '<regex>'] [--tail <n>] [--count] -- <command>...
     python3 <plugin root>/loop/_lib/loop.py unit [<test file>...] [-t '<title regex>'] [--related]
     python3 <plugin root>/loop/_lib/loop.py port <start>
+    python3 <plugin root>/loop/_lib/loop.py serve <port> [--stop]
 
 Why a script. In a worktree-isolated session Claude Code refuses any Bash command that names
 git in a form it cannot verify: a `;` chain, a loop, a `$(...)`, a variable, a heredoc next to
@@ -112,6 +113,9 @@ tests that import the files instead. The runner comes from package.json: the `te
 `vp`, `vitest` or `jest`, or else a `vite-plus` or `vitest` dependency, or else Jest.
 port prints the first port from <start>, stepping by 2, where nothing answers on it or on the
 one above it, so a validator never waits on a server another checkout left running.
+serve starts the project's `validation:server` script with VALIDATION_PORT=<port>, detached,
+waits until it answers, and prints `serving <port>, log <path>`. It prints a `no
+validation:server script` line and starts nothing when package.json has none. --stop stops it.
 """
 import argparse
 import contextlib
@@ -120,6 +124,7 @@ import glob
 import json
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -944,6 +949,49 @@ def cmd_port(a):
     raise Fail(f'No free port pair in {a.start}..{a.start + 99}.')
 
 
+def pid_file(port):
+    return os.path.join(tempfile.gettempdir(), f'loop-serve-{port}.pid')
+
+
+def stop_server(port):
+    """Stop the server serve started on <port>. False when it started none."""
+    path = pid_file(port)
+    if not os.path.exists(path):
+        return False
+    # Its own session, so the group holds pnpm and the server it spawned.
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(int(read(path)), signal.SIGTERM)
+    os.remove(path)
+    return True
+
+
+def cmd_serve(a):
+    if a.stop:
+        print(f'stopped {a.port}' if stop_server(a.port) else f'no server started on {a.port}')
+        return
+    try:
+        scripts = json.loads(read('package.json')).get('scripts', {})
+    except (OSError, ValueError):
+        scripts = {}
+    if 'validation:server' not in scripts:
+        print('no validation:server script: every Playwright call starts its own server')
+        return
+    if answers(a.port):
+        raise Fail(f'Something already answers on {a.port}. Run port again.')
+    log = os.path.join(tempfile.mkdtemp(prefix='run-'), 'server.log')
+    with open(log, 'w') as f:
+        p = subprocess.Popen(['pnpm', 'run', 'validation:server'], env={**os.environ, 'VALIDATION_PORT': str(a.port)},
+                             stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+    write(pid_file(a.port), str(p.pid))
+    deadline = time.time() + 180
+    while not answers(a.port):
+        if p.poll() is not None or time.time() > deadline:
+            stop_server(a.port)
+            raise Fail(f'The server did not answer on {a.port}. Log: {log}')
+        time.sleep(0.5)
+    print(f'serving {a.port}, log {log}')
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='loop.py', description=__doc__.split('\n')[0])
     sub = p.add_subparsers(dest='sub', required=True)
@@ -1006,6 +1054,9 @@ def main(argv=None):
     s.add_argument('-t', dest='title')
     s.add_argument('--related', action='store_true')
     sub.add_parser('port').add_argument('start', type=int)
+    s = sub.add_parser('serve')
+    s.add_argument('port', type=int)
+    s.add_argument('--stop', action='store_true')
     argv = sys.argv[1:] if argv is None else argv
     split = argv.index('--') if '--' in argv else len(argv)
     a = p.parse_args(argv[:split])

@@ -30,6 +30,21 @@ round. Never wait for a port to free up. If a server still fails with `already u
 `EADDRINUSE`, run `port` again from the printed port + 2 and rerun the command. Name the
 port you used under Notes in the evidence, so the reporter reruns on the same one.
 
+Before your first browser or Playwright command, start the worktree's server on that port,
+once for the whole round:
+
+    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py serve <port>
+
+Every Playwright command below carries `VALIDATION_REUSE=1`, so it uses that server instead of
+booting its own cold. Stop the server before the unit and build gates, which break when a
+server writes the build output beside them, and start it again after them. Stop it before your
+final message:
+
+    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py serve <port> --stop
+
+When `serve` prints `no validation:server script`, there is nothing to start or stop: every
+command boots its own server, as `VALIDATION_REUSE=1` changes nothing without one.
+
 Start every round by asking what it may carry instead of running again:
 
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py round-plan <run dir>
@@ -169,7 +184,7 @@ prints the exit code and the log's path last:
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run tsc --grep 'error TS' --count -- pnpm exec tsc --noEmit
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py unit
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run build --tail 15 -- pnpm run build
-    VALIDATION_PORT=<port> python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run scripts --tail 40 -- pnpm exec playwright test -c playwright.validation.config.ts --project=validation <script dir>/<NN>-*.spec.ts
+    VALIDATION_PORT=<port> VALIDATION_REUSE=1 python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run scripts --tail 40 -- pnpm exec playwright test -c playwright.validation.config.ts --project=validation <script dir>/<NN>-*.spec.ts
 
 Write `--project=<name>` with the `=`. Without it Playwright reads the spec paths that follow
 as more project names.
@@ -182,7 +197,7 @@ build must finish before Playwright starts, because both can write the build out
 The views, when the task has a shots spec. The first run also photographs the base commit
 in a throwaway worktree on the port above yours, which takes a minute:
 
-    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run shots -- python3 ${CLAUDE_PLUGIN_ROOT}/loop/feature-loop/shots.py <base commit> <script dir>/<NN>-<slug>.shots.spec.ts <run dir> <port>
+    VALIDATION_REUSE=1 python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run shots -- python3 ${CLAUDE_PLUGIN_ROOT}/loop/feature-loop/shots.py <base commit> <script dir>/<NN>-<slug>.shots.spec.ts <run dir> <port>
 
 It prints one line per view (`identical`, `changed, 732 pixels`, `changed size`,
 `new, no before picture` or `error: ...`) and writes the pictures and
@@ -216,7 +231,7 @@ deleted exports. Run the specs under `tests/app/` the task's diff touches instea
 under the same project, and write `regression: not run, chore with inert diff; <n> passed of
 <total> in <the specs>`.
 
-    VALIDATION_PORT=<port> python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run regression --tail 40 -- pnpm exec playwright test -c playwright.validation.config.ts --project=regression
+    VALIDATION_PORT=<port> VALIDATION_REUSE=1 python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run regression --tail 40 -- pnpm exec playwright test -c playwright.validation.config.ts --project=regression
 
 It prints a `- regression: <n> passed of <total>` line before the exit code. Paste that line
 into the evidence verbatim. The `regression` project retries a failing test once. A test that

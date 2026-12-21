@@ -5,6 +5,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+import time
 
 import pytest
 
@@ -893,6 +894,35 @@ def test_port_skips_a_pair_with_a_listener(tmp_path):
         out = int(sh(str(tmp_path), sys.executable, LOOP, 'port', str(start)))
     assert out != start and (out - start) % 2 == 0
 
+
+def answers(port):
+    import socket
+    try:
+        socket.create_connection(('127.0.0.1', port), timeout=0.2).close()
+        return True
+    except OSError:
+        return False
+
+
+def test_serve_starts_the_projects_server_and_stops_it(repo):
+    port = int(loop(repo, 'port', '4100').stdout)
+    assert loop(repo, 'serve', str(port)).stdout.startswith('no validation:server script')
+    write(repo, 'package.json', '{"scripts": {"validation:server": "x"}}')
+    pnpm = os.path.join(os.path.dirname(repo), 'bin', 'pnpm')
+    with open(pnpm, 'w') as f:
+        f.write(f'#!/bin/sh\nexec {sys.executable} -c "import os, socket, time; s = socket.socket(); '
+                f's.bind((\'127.0.0.1\', int(os.environ[\'VALIDATION_PORT\']))); s.listen(); time.sleep(60)"\n')
+    os.chmod(pnpm, 0o755)
+    assert loop(repo, 'serve', str(port)).stdout.startswith(f'serving {port}, log ')
+    assert answers(port)
+    assert loop(repo, 'serve', str(port), check=False).returncode == 1
+    assert loop(repo, 'serve', str(port), '--stop').stdout == f'stopped {port}\n'
+    for _ in range(20):
+        if not answers(port):
+            break
+        time.sleep(0.1)
+    assert not answers(port)
+    assert loop(repo, 'serve', str(port), '--stop').stdout == f'no server started on {port}\n'
 
 
 # The open issues of 2026-12: #59, #60, #61, #64
