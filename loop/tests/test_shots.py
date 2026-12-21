@@ -293,3 +293,43 @@ def test_main_names_the_last_code_commit_as_the_after(main_env):
     env['main']('HEAD', SPEC, 'run', '4000')
     code = env['repo'].git('rev-parse', '--short', env['base']).strip()
     assert f'After: {code}. ' in (env['out'] / 'shots.md').read_text()
+
+
+def solid_png(path, width, height, changed=0):
+    """A black PNG whose first <changed> pixels, row by row, are white."""
+    import struct
+    import zlib
+    px = bytearray(b'\0\0\0' * width * height)
+    px[:changed * 3] = b'\xff' * changed * 3
+    raw = b''.join(b'\0' + bytes(px[y * width * 3:(y + 1) * width * 3]) for y in range(height))
+
+    def chunk(kind, data):
+        return (struct.pack('>I', len(data)) + kind + data
+                + struct.pack('>I', zlib.crc32(kind + data) & 0xffffffff))
+    return png(path, b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height,
+                                                                         8, 2, 0, 0, 0))
+               + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+
+
+def test_main_reports_the_measured_count_for_two_pictures_of_known_difference(main_env, capsys):
+    # 732 of 1280x720 pixels differ. Playwright rounds that ratio up to 0.01, which an earlier
+    # shots.py printed as "1.00% of pixels" for every changed view (issue #71).
+    env, pics = main_env, main_env['tmp'] / 'pw'
+    before = solid_png(env['out'] / 'before' / 'player.png', 1280, 720)
+    after = solid_png(pics / 'player-actual.png', 1280, 720, changed=732)
+    core = os.environ.get('PLAYWRIGHT_CORE')  # a playwright-core dir runs its real comparator
+    if core:
+        import subprocess
+        message = subprocess.run(
+            ['node', '-e', 'const fs = require("fs"); const c = require(process.argv[1] + '
+             '"/lib/utils/comparators.js").getComparator("image/png"); process.stdout.write('
+             'c(fs.readFileSync(process.argv[2]), fs.readFileSync(process.argv[3])).errorMessage)',
+             core, after, before], capture_output=True, text=True, check=True).stdout
+    else:  # comparators.js in Playwright 1.49
+        message = '732 pixels (ratio 0.01 of all image pixels) are different.'
+    env['after'] = report(spec_result(
+        'view player', 'failed',
+        errors=[f'Error: expect(page).toHaveScreenshot(expected) failed\n\n  {message}\n'],
+        attachments=[{'name': 'player-actual.png', 'path': after}]))
+    env['main']('HEAD', SPEC, 'run', '4000')
+    assert capsys.readouterr().out.splitlines()[0] == 'player: changed, 732 pixels'
