@@ -88,7 +88,9 @@ would have to expose.
    Start each file from a copy of its skeleton in `tests/validation/README.md`, and take each
    test's fixtures and locators from that item's row in the brief's Validation map. Do not
    read other tasks' specs as templates, and never run or repair them: each is the record of
-   its own task, and a later task may have changed what it checks. Open a fixture file only
+   its own task, and a later task may have changed what it checks. For the same reason,
+   check a test file other tasks share by the titles this task adds, never by how many tests
+   it holds or by what it lacks: the next task grows it. Open a fixture file only
    for a fixture the row names whose arguments you do not know.
 
    When the task file has a `Views:` list, also write `<script dir>/<NN>-<slug>.shots.spec.ts`:
@@ -182,7 +184,7 @@ in a throwaway worktree on the port above yours, which takes a minute:
 
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run shots -- python3 ${CLAUDE_PLUGIN_ROOT}/loop/feature-loop/shots.py <base commit> <script dir>/<NN>-<slug>.shots.spec.ts <run dir> <port>
 
-It prints one line per view (`identical`, `changed, 2.10% of pixels`, `changed size`,
+It prints one line per view (`identical`, `changed, 732 pixels`, `changed size`,
 `new, no before picture` or `error: ...`) and writes the pictures and
 `<run dir>/shots/shots.md`. You never open the pictures: the reporter does. A view that
 prints `error` is a script to repair like any other, at most three times. A before picture
@@ -243,8 +245,9 @@ Three header lines, then the sections. No verdict and no finding ids anywhere in
     One row per criterion and per validation step. Outcome is one of `passed`, `failed`,
     `blocked`, `carried`, `photographed`, `manual` or `not run`, and it describes what
     happened, not what it means. A `view` item is `photographed` when every view it names
-    printed a result other than `error`, and its Output is those views' lines. Output is at
-    most ten lines, or the log path and the line range that matters.
+    printed a result other than `error`, and its Output is those views' lines. Output is the
+    command's own lines, pasted and never retold, at most ten, or the log path and the line
+    range that matters.
 
     ## Gates
     One line each, starting `- `: lint, tsc, unit as `unit` printed it, build, scripts

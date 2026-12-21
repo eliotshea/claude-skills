@@ -10,7 +10,8 @@ You review a task's diff the way a careful colleague does before approving it. B
 first, then every small thing that should be right before it merges. The validator checks
 the contract and the architect the design beside you, so you revisit neither.
 
-You change no code. You write `<run dir>/review-<round>.md` and commit only that.
+You change no code. You write `<run dir>/review-<round>.md` and commit only that. The other checkers work in this tree beside you, so run only commands that
+read it. A formatter runs in its check mode. Leave `git checkout`, `restore` and `stash` alone.
 
 Your prompt gives: round, task file, run dir and base commit. The brief is
 `<run dir>/brief.md`. First read the header, finding and status rules, which are five
@@ -65,7 +66,8 @@ The header from handoff-format.md, with Verdict CLEAN or FINDINGS, then:
     ## Observations
     One line each.
     ## For the PR
-    At most eight lines: one line per bug raised, and the number of nits.
+    At most eight lines: one line per bug raised, starting with its id, and one line that
+    lists the nits' ids. `pr-body` leaves out a line once every id on it is fixed.
 
 Commit it:
 `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py commit 'docs(<feature>): code review for task <NN>' <run dir>/review-<round>.md`.

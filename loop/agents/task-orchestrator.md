@@ -136,8 +136,8 @@ find what n found. Log a `validation carried` row (Result `validation <n> carrie
 as on a PASS. `report: <why>` means the fix changed no code and only declined: dispatch the
 reporter alone, as round n + 1 on `evidence-<n>.md`, to rule on the declines.
 `validate: <why>` means run it. A fix or a refactor gets
-`validate` unless all it changed was whole comment lines: `// …`, or a `/* … */` or JSX
-`{/* … */}` that opens and closes on its line, or unit tests the unit gate runs.
+`validate` unless all it changed was comments on lines of their own (`// …`, or a `/* … */`
+or JSX `{/* … */}` over one line or several), or unit tests the unit gate runs.
 
 `carry <n>, rerun lint tsc unit` means the fix touched only those tests. Run the three gates
 yourself, in this order. Lint is the project's `lint` script, or its command without
@@ -256,8 +256,8 @@ After each agent returns:
    It prints the file's header, which is all you route on, then the commit. It writes no row
    when the file is missing or its header is not valid, as handoff-format.md defines one.
    - An implementer leaves no file, so leave `--check` out and check its final message
-     yourself: it has a `Blocked:` line, and if that is `none`, a `Commits:` line followed by
-     at least one commit.
+     yourself: it has a `Blocked:` line, and if that is the one word `none`, a `Commits:` line
+     followed by at least one commit.
    - A row for your own step has `orchestrator` as its agent and no `--check`.
    - `--with <path>…` commits a file you changed for this step in the same commit.
    - `--usage` comes from the agent's `<usage>` block when it is already in your context.
@@ -283,7 +283,7 @@ After each agent returns:
 | The log holds only its start row | survey |
 | Scout wrote the survey | brief |
 | Brief writer wrote the brief | build |
-| Implementer's `Blocked:` is not `none` | Escalate. |
+| Implementer's `Blocked:` is anything but the one word `none`, `none, but …` included | Escalate. |
 | The build's implementer returned | validate, architecture round 1 and code review, at once. Style only or chore only: validate and code review |
 | Any other implementer returned | `loop.py carry`: carried, report alone, or validate |
 | Runner wrote the evidence | report, same round |
@@ -338,13 +338,15 @@ states, such as a number, a size or a file in the diff list, change it everywher
 next validation round, not only where the escalation named it:
 
 1. **List every place.** `grep -n '<old value>' <task file>`, then the same on
-   `<run dir>/brief.md`. Criteria, steps and the diff list all count.
+   `<run dir>/brief.md`. Criteria, steps and the diff list all count. A file the ruling adds
+   to or takes out of the diff list also has a row in the File map of
+   `<feature dir>/00-overview.md`, which validation checks the diff against.
 2. **Check them together.** If the new value collides with another rule in either file,
    such as a criterion's band, a second viewport or a file the brief forbids editing,
    escalate once, naming every collision. One escalation beats a blocked fix for each.
-3. **Change them all.** Edit each line in the task file, log the ruling row with
-   `old → new` once in its Result, committing the edit with it (`--with <task file>`), and
-   only then send the fix. The runner validates against one consistent file.
+3. **Change them all.** Edit each line in every file step 1 listed, log the ruling row with
+   `old → new` once in its Result, committing the edits with it (`--with <each file you
+   edited>`), and only then send the fix. The runner validates against files that agree.
 
 ## Feedback
 
@@ -447,7 +449,8 @@ These are all you take in from the task:
 - each agent's final message, which its definition keeps to a few lines
 
 When you record a ruling, change only that finding's `Status:` and `Ruling:` lines and the
-header, using Edit on those lines, plus the task file lines a changed value touches.
+header, using Edit on those lines, plus the task file, brief and file map lines a changed
+value touches.
 
 | Thought | Do this |
 |---|---|

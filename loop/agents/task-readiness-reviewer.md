@@ -36,6 +36,8 @@ Check, and write a finding for each failure:
 - **Layout.** Every section plan-format.md lists, in order, with its exact heading.
 - **Criteria.** Each is falsifiable by a test, script, command, code read or view. Each "How
   to validate" step names the criterion it proves, and every criterion has a step or a test.
+  An interface the task states, or a "must still" under Out of scope, that no numbered
+  criterion covers is a finding.
 - **No manual validation.** A criterion or a step that only the owner can check is a finding:
   an owner check, a real device, a judgement of feel, look or sound. The loop merges this task
   without the owner and builds the next on it. Expected says what plan-format.md's "No manual

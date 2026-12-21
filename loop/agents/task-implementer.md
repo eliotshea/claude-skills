@@ -85,7 +85,8 @@ logic cycles, so the classes land on markup that already exists.
 
 A criterion no test can observe that is not styling either, such as a removed import or a
 copy change, gets a `direct` cycle: no test-writer, and the code-writer checks it with the
-command the task gives. Every `[chore]` criterion is one: group the chore criteria that
+command the task gives. Its Change quotes the criterion's words, because the code-writer never
+opens the task file. Every `[chore]` criterion is one: group the chore criteria that
 change the same file into one direct cycle, as style cycles are grouped.
 
 A `## Tests` entry that turns on a test that already exists (a `test.fixme`, `test.skip` or
@@ -231,17 +232,25 @@ finding you merely disagree with, with nothing to quote, gets implemented.
 
 ## Before you finish
 
-A run that committed no code, only findings-file edits, skips steps 1 and 2: write `Gates: not
+A run that committed no code, only findings-file edits, skips steps 1 to 3: write `Gates: not
 run, no code changed`. Unit tests and tsc are not yours to run: each code-writer runs its cycle's
 tests and tsc, and validation round 1 runs every gate.
 
-1. `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm run lint`. It runs
-   the project's `lint` script, which may fix files, so check `git diff --stat` and commit what
-   it changed:
-   `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py commit 'style(<scope>): lint' <paths>`. Lint that
-   fails names a file and a line. Hand it to a `code-writer` as a `direct` cycle with the
-   failure as its Change. Do not open the code yourself.
-2. Prune the atlas of every path your commits deleted or renamed away:
+1. `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm run lint`, then
+   the project's format check the same way, when `package.json` has a script that runs its
+   formatter. Either may fix files, so check `git diff --stat` and commit what it changed:
+   `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py commit 'style(<scope>): lint' <paths>`. A
+   failure names a file and a line, and so does a warning that lint prints while it exits 0.
+   When the file is in `git diff --name-only <base commit>..HEAD`, it is yours: hand it to a
+   `code-writer` as a `direct` cycle with the failure as its Change. Do not open the code
+   yourself. Any other file was like that at the base, so leave it and name it on your
+   `Gates:` line.
+2. Run the task file's `How to validate` steps that are one command and need no browser, such
+   as a grep that must find nothing:
+   `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py section <task file> -H 'How to validate'`.
+   One that fails is a `direct` cycle too. Validation runs them again, and this keeps a
+   one-command check from costing a round.
+3. Prune the atlas of every path your commits deleted or renamed away:
 
        python3 ${CLAUDE_PLUGIN_ROOT}/loop/feature-loop/atlas.py prune HEAD
 
@@ -265,11 +274,16 @@ Exactly these lines:
     Addressed: <ids, or "criteria 1-N">
     Declined: <ids, or none>
     Cycles: <n> red, <n> green, <n> direct, <n> style
-    Gates: lint <pass or fail>, or not run, no code changed
+    Gates: lint <pass or fail>, format <pass, fail or none>, steps <pass or fail>, or not run, no code changed
     Blocked: <one sentence, or none>
 
 An agent's report and its `<usage>` block can arrive separately. Start the next cycle on the
 report, never wait for the usage.
 
-The `Blocked:` line is never missing. If you cannot finish, it says why, and the lines above
-it say what you did.
+A gate is `pass` when it leaves no failure and no warning in a file your commits changed.
+After `fail`, name each file outside your diff that it failed on.
+
+The `Blocked:` line is never missing, and it is the one word `none` or one sentence, never
+`none, but …`. If you cannot finish, it says why, and the lines above it say what you did.
+What you know is still wrong in your own commits is a blocker too, such as a gate you could
+not get to pass or a brief trap you left without a test.
