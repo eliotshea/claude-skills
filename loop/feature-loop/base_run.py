@@ -10,8 +10,9 @@ tests/validation/) runs under the `validation` project, with this checkout's spe
 predate any of them. Any other `.spec.ts` runs under the `regression` project and a
 `.test.ts(x)` runs under the base's unit runner, Jest or Vitest, both as the base has them:
 the config and .env are still copied, but the test's own directory is not, so a failure there
-is the base's own. Playwright serves on <port>+1, unit tests ignore the port. Only the tests
-whose titles match -g run when it is given. The worktree is removed afterwards, whatever happened.
+is the base's own. Playwright serves on <port>+1, unit tests ignore the port. It exits
+before it starts when something already answers on <port>+1. Only the tests whose titles
+match -g run when it is given. The worktree is removed afterwards, whatever happened.
 
 Packages: when package.json, pnpm-lock.yaml and the Prisma schema are the same at the base as
 here, the worktree links this checkout's node_modules and installs nothing. Otherwise it
@@ -21,9 +22,10 @@ come out missing a package before, and the dev server then spent its whole 120-s
 timeout failing on it.
 
 It prints the last --tail lines of the test run's output (20 by default), leaving out the dev
-server's `[WebServer]` lines, then the exit code and the path of the full log. A test that
-logs its readings, `console.log("PICTURE", ...)`, prints them into that tail, so measuring at
-the base is one run of that test with -g.
+server's `[WebServer]` lines, then the exit code and the path of the full log, which goes
+under `<run dir>/logs` as `loop.py run`'s does. A test that logs its readings,
+`console.log("PICTURE", ...)`, prints them into that tail, so measuring at the base is one
+run of that test with -g.
 
 shots.py takes its before pictures in the same worktree, through `worktree`.
 """
@@ -38,7 +40,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '_lib'))
-from loop import unit_cmd  # noqa: E402
+from loop import answers, run_logs, unit_cmd  # noqa: E402
 
 CONFIG = 'playwright.validation.config.ts'
 # Whatever changes the installed packages or the generated Prisma client.
@@ -123,13 +125,17 @@ def main():
     p.add_argument('--tail', type=int, default=20, metavar='<n>')
     a = p.parse_args()
 
-    logs = tempfile.mkdtemp(prefix='base-run-')
+    unit = re.search(r'\.test\.[jt]sx?$', a.spec)
+    if not unit and answers(a.port + 1):
+        sys.exit(f'Port {a.port + 1} is taken, and the base serves on it. Pass your own port, '
+                 'the one `loop.py port` gave you: the base takes the one above it.')
+    logs = tempfile.mkdtemp(prefix='base-run-', dir=run_logs())
     log = os.path.join(logs, 'playwright.log')
     project = 'validation' if a.spec.startswith(VALIDATION_DIR) else 'regression'
     cmd = ['pnpm', 'exec', 'playwright', 'test', '-c', CONFIG, f'--project={project}', a.spec]
     cmd += ['-g', a.grep] if a.grep else []
     with worktree(a.base, a.spec, logs) as tree:
-        if re.search(r'\.test\.[jt]sx?$', a.spec):
+        if unit:
             # The base's runner: it may predate a move from Jest to Vitest.
             cmd = unit_cmd([a.spec], a.grep, root=tree)
         code = run(cmd, tree, log, {'VALIDATION_PORT': str(a.port + 1)})

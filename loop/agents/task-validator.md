@@ -289,9 +289,8 @@ committed: they are ignored there, and the pull request step pushes them to a re
 
 ## Your final message
 
-The three header lines of your evidence file, exactly as written, then `File: <path>`, then a
-count line, `<n> passed, <n> failed, <n> blocked, <n> carried, <n> manual, <n> not run`, then
-one line naming any item you could not check and why. The count line has a
-`<n> photographed` term between carried and manual when the task has views. The numbers add
-up to `Items:`.
-Drop a term that is zero. The orchestrator logs the count without opening your file.
+The three header lines of your evidence file, exactly as written, then `File: <path>`, then the
+count line `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py count <evidence file>` prints, as
+it prints it, then one line naming any item you could not check and why. When `count` fails,
+fix the Items table or the `Items:` line it names, commit, and run it again. Never count by
+hand. The orchestrator logs the count without opening your file.

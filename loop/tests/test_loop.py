@@ -955,3 +955,44 @@ def test_pr_body_lists_the_files_the_orchestrator_admitted(repo):
     write(repo, f'{RUN}/log.md', '| 3 | build | task-implementer | abc | blocked | | | | |\n')
     loop(repo, 'pr-body', FEATURE, '04')
     assert 'Admitted' not in open(os.path.join(repo, f'{RUN}/pr-body.md')).read()
+
+
+# The issue of 2026-12: #78
+
+def test_pr_body_pushes_the_shots_ref_again_after_a_failed_push(repo, tmp_path):
+    attributed(repo)
+    hook = tmp_path / 'origin.git' / 'hooks' / 'pre-receive'
+    # The first push fails, as a remote disconnect did, and the next one goes through.
+    hook.write_text(f'#!/bin/sh\n[ -e {tmp_path}/pushed ] && exit 0\ntouch {tmp_path}/pushed\nexit 1\n')
+    hook.chmod(0o755)
+    write(repo, f'{RUN}/validation-1.md', report('Validation', 1, '## For the PR\nV\n'))
+    write(repo, f'{RUN}/shots/shots.md', '# Shots\n| c1 | ![b](before/a.png) | ![a](after/a.png) |\n')
+    write(repo, f'{RUN}/shots/.gitignore', '*\n')
+    loop(repo, 'pr-body', FEATURE, '04')
+    assert git(repo, 'ls-remote', 'origin', f'refs/loop-shots/{FEATURE}')
+
+
+def test_run_regression_line_for_a_label_that_starts_with_regression(repo):
+    summary = 'print("  3 passed (4.1m)")'
+    lines = loop(repo, 'run', 'regression2', '--', sys.executable, '-c', summary).stdout.splitlines()
+    assert lines[1] == '- regression: 3 passed of 3'
+
+
+def test_run_keeps_its_log_under_the_run_dir_untracked(repo):
+    attributed(repo)
+    loop(repo, 'start', FEATURE, '02', f'{FEATURE}-task-02')
+    log = loop(repo, 'run', 'lint', '--', sys.executable, '-c', 'print("hi")').stdout.split('log ', 1)[1].strip()
+    assert os.path.realpath(log).startswith(os.path.join(os.path.realpath(repo), f'docs/tasks/{FEATURE}/runs/02/logs/'))
+    assert open(log).read() == 'hi\n'
+    assert git(repo, 'status', '--porcelain') == ''
+
+
+def test_count_adds_up_the_evidence_items(repo):
+    items = ('| Item | Method | Command or path | Outcome | Output |\n|---|---|---|---|---|\n'
+             '| c1 | script | `grep \'a\\|b\'` | passed | ok |\n| c2 | script | x | passed | ok |\n'
+             '| v1 | view | x | photographed | changed |\n| c3 | manual | x | not run | port busy |\n')
+    write(repo, f'{RUN}/evidence-1.md', f'# Evidence 1: task 04\nCommit: x\nItems: 4\n\n## Items\n{items}\n## Gates\n| a | b |\n')
+    assert loop(repo, 'count', f'{RUN}/evidence-1.md').stdout == '2 passed, 1 photographed, 1 not run\n'
+    write(repo, f'{RUN}/evidence-1.md', f'# Evidence 1: task 04\nCommit: x\nItems: 5\n\n## Items\n{items}')
+    wrong = loop(repo, 'count', f'{RUN}/evidence-1.md', check=False)
+    assert wrong.returncode == 1 and 'Items: 5' in wrong.stderr and '4 rows' in wrong.stderr
