@@ -424,3 +424,15 @@ def test_prune_without_an_atlas(repo):
     assert result.returncode == 0
     assert result.stdout == 'Nothing to prune.\n'
     assert not (repo.path / ATLAS).exists()
+
+
+def test_merge_takes_an_entry_for_a_binary_file(repo):
+    # Bytes that are not UTF-8, as in an audio file a task plays (issue #63).
+    (repo.path / 'ding.wav').write_bytes(b'RIFF\x00\xff\xfe\x80\n\x00data')
+    repo.git('add', 'ding.wav')
+    base = repo.commit({})
+    (repo.path / 'docs/tasks').mkdir(parents=True)
+    name = entries_file(repo, '### ding.wav\nThe ding `:40`, played on save.\n')
+    result = run(repo, 'merge', base, name, '--task', 'my-feature/03')
+    assert result.returncode == 0, result.stderr
+    assert f'### ding.wav @ {repo.object(base, "ding.wav")}' in atlas_text(repo)

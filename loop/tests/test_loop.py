@@ -852,3 +852,60 @@ def test_port_skips_a_pair_with_a_listener(tmp_path):
         start = taken - taken % 2  # the listener holds start or start + 1
         out = int(sh(str(tmp_path), sys.executable, LOOP, 'port', str(start)))
     assert out != start and (out - start) % 2 == 0
+
+
+# The open issues of 2026-12: #59, #60, #61, #64
+
+def test_row_check_takes_a_bare_name_in_the_run_dir(repo):
+    attributed(repo)
+    run_dir = f'docs/tasks/{FEATURE}/runs/02'
+    loop(repo, 'start', FEATURE, '02', f'{FEATURE}-task-02')
+    write(repo, f'{run_dir}/brief.md', '# Brief: task 02\nTask file: t\nBase: b\nCounts: c\nPR title: p\n')
+    out = loop(repo, 'row', run_dir, 'brief', 'brief-writer', '0 traps', '--check', 'brief.md', '--file', 'brief.md').stdout
+    assert out.startswith('# Brief: task 02\n')
+    missing = loop(repo, 'row', run_dir, 'brief', 'brief-writer', 'x', '--check', 'nope.md', check=False)
+    assert missing.returncode == 1 and f'{run_dir}/nope.md does not exist' in missing.stderr
+
+
+def test_pr_body_leaves_out_lines_about_fixed_findings(repo):
+    attributed(repo)
+    write(repo, f'{RUN}/brief.md', '## For the PR\nB\n')
+    write(repo, f'{RUN}/validation-1.md', report('Validation', 1, '## For the PR\nV\n'))
+    write(repo, f'{RUN}/review-1.md', report('Review', 1, (
+        '## Findings\n### R1-1 · bug\nStatus: fixed\n### R1-2 · nit\nStatus: fixed\n'
+        '### R1-3 · nit\nStatus: declined\n### R1-4 · bug\nStatus: open\n\n'
+        '## For the PR\n- R1-1: a late response overwrites a newer one.\n- R1-4: no clamp.\n'
+        '- Nits: R1-2, R1-3.\n- One more thing, with no id.\n')))
+    loop(repo, 'pr-body', FEATURE, '04')
+    body = open(os.path.join(repo, f'{RUN}/pr-body.md')).read()
+    assert '## Code review\n- R1-4: no clamp.\n- Nits: R1-2, R1-3.\n- One more thing, with no id.\n' in body
+    assert 'R1-1' not in body
+
+
+def test_carry_ignores_a_comment_that_spans_lines(repo):
+    attributed(repo)
+    doc = '/**\n * Old words,\n * on two lines.\n */\nexport const a = 1;\n'
+    write(repo, 'src/a.ts', doc)
+    loop(repo, 'commit', 'feat: a', 'src/a.ts')
+    evidence(repo, 1, '- regression: 116 passed of 116')
+    validation(repo, 1)
+    write(repo, 'src/a.ts', '/**\n * New words.\n */\nexport const a = 1;\n')
+    loop(repo, 'commit', 'docs: nit', 'src/a.ts')
+    assert loop(repo, 'carry', CODE).stdout == 'carry 1, only comment lines changed since\n'
+    for code in ('/**\n * New words.\nexport const a = 1;\n',           # the block now swallows the code
+                 '/**\n * New words.\n */ export const a = 1;\n',        # code beside the closing line
+                 '/**\n * @ts-expect-error\n */\nexport const a = 1;\n',  # a directive inside the block
+                 "const g = '**/*.ts';\n * New words.\n */\nexport const a = 1;\n"):  # `/*` in a string
+        write(repo, 'src/a.ts', code)
+        loop(repo, 'commit', 'x', 'src/a.ts')
+        assert loop(repo, 'carry', CODE).stdout.startswith('validate: code changed'), code
+        git(repo, 'reset', '-q', '--hard', 'HEAD^')
+
+
+def test_inert_names_a_deleted_file(repo):
+    attributed(repo)
+    write(repo, 'src/gone.ts', 'const a = 1;\n')
+    base = loop(repo, 'commit', 'feat: a', 'src/gone.ts').stdout.split()[0]
+    git(repo, 'rm', '-q', 'src/gone.ts')
+    loop(repo, 'commit', 'chore: drop it')
+    assert loop(repo, 'inert', base).stdout.splitlines()[0] == 'src/gone.ts: - const a = 1;'
