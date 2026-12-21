@@ -459,6 +459,14 @@ that are bugs in the loop, so report what happened, not what you think it means:
 One line each: what happened, the row or agent it happened at, and what it cost. `none` when
 the task ran clean. A finding about the task's code is never a snag.
 
+Later tasks' brief writers read these lines and turn them into traps. A snag that is a wrong
+instruction in `00-overview.md` or a task file, such as a flag, a command or a config that
+does not work as written, is corrected at its source once instead: edit that line in the
+overview and in each task file that repeats it (`grep -ln '<old>' <feature dir>/*.md`), log a
+`ruling` row with `old → new` in its Result, committing the edits with it, and end the snag's
+line with `corrected in <files>`. A criterion, a value or a diff list is not an instruction:
+changing one still takes the human.
+
 ## Your final message
 
     Task: <NN>
@@ -477,7 +485,8 @@ These are all you take in from the task:
 
 When you record a ruling, change only that finding's `Status:` and `Ruling:` lines and the
 header, using Edit on those lines, plus the task file, brief and file map lines a changed
-value touches. Admitting a file edits only the lines that section names.
+value touches. Admitting a file and correcting a snag's instruction edit only the lines
+those sections name.
 
 | Thought | Do this |
 |---|---|

@@ -100,6 +100,11 @@ not a read: the code lands in the file, not in your window.
    instead: the script's command without `--fix`, such as `pnpm exec next lint` for
    `next lint --fix`. A `lint` script that fixes nothing needs no such rule.
    Every agent then runs the same check.
+8. Earlier tasks' snags are the feature's known traps. Print them with
+   `grep -rh '^- ' --include=snags.md <feature dir>/runs`, which is not one of your three
+   reads. A snag that this task's agents will meet again, such as a command, a flag, a tool
+   or a test file, becomes a trap saying what to do instead. One marked `corrected in` was
+   fixed at its source and needs no trap. The rest do not reach the brief.
 
 ## brief.md
 
