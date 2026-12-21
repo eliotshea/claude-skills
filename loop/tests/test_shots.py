@@ -227,7 +227,7 @@ def test_main_classifies_every_view_and_writes_the_table(main_env, capsys):
     assert printed == [
         'same: identical',
         'brand-new: new, no before picture',
-        'moved: changed, 1.23% of pixels',
+        'moved: changed, 1234 pixels',
         'resized: changed size, 100px by 200px to 100px by 250px.',
         'plain: changed',
         'crashed: error: Timeout 30000ms exceeded.',
@@ -251,7 +251,7 @@ def test_main_classifies_every_view_and_writes_the_table(main_env, capsys):
     assert lines[6:] == [
         '| same | identical | ![before](before/same.png) |  |  |',
         '| brand-new | new, no before picture |  | ![after](after/brand-new.png) |  |',
-        '| moved | changed, 1.23% of pixels | ![before](before/moved.png) | '
+        '| moved | changed, 1234 pixels | ![before](before/moved.png) | '
         '![after](after/moved.png) | ![diff](diff/moved.png) |',
         '| resized | changed size, 100px by 200px to 100px by 250px. | '
         '![before](before/resized.png) | ![after](after/resized.png) |  |',
@@ -284,3 +284,12 @@ def test_cli_non_numeric_port_is_a_traceback(repo):
     result = run_script('shots.py', 'HEAD', SPEC, 'run', 'abc', cwd=repo.path)
     assert result.returncode == 1
     assert 'ValueError' in result.stderr
+
+
+def test_main_names_the_last_code_commit_as_the_after(main_env):
+    # A review beside the run commits its file, so HEAD is a docs commit (issue #68).
+    env = main_env
+    env['repo'].commit({'docs/tasks/feat/runs/01/review-1.md': 'r\n'})
+    env['main']('HEAD', SPEC, 'run', '4000')
+    code = env['repo'].git('rev-parse', '--short', env['base']).strip()
+    assert f'After: {code}. ' in (env['out'] / 'shots.md').read_text()

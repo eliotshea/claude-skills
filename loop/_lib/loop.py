@@ -49,8 +49,10 @@ loaded. Row 0's commit takes master's copy of each of the project's own loop fil
 that differs from it, unless the feature branch changed that file itself since it forked.
 row appends the next whole-numbered row to `<run dir>/log.md` and commits it, with any --with
 paths, as `docs(<feature>): loop task <NN> row <#>`. --check first reads that file's header,
-fails without writing a row when it is missing or invalid, and prints it to route on.
-pr-body writes `runs/<NN>/pr-body.md` from the run files without anyone reading them. A
+fails without writing a row when it is missing or invalid, and prints it to route on. It takes
+a path from the repository root or, as --file does, a name in the run dir.
+pr-body writes `runs/<NN>/pr-body.md` from the run files without anyone reading them. It
+leaves out a `## For the PR` line whose every finding id is `fixed` in that file. A
 task's pictures never reach a branch: it commits `runs/<NN>/shots` to
 `refs/loop-shots/<feature>`, pushes that ref and links the pictures at that commit.
 cleanup removes every run file but each `log.md`, the task files, and the plan's drafts,
@@ -77,8 +79,9 @@ since, or `skip (chore, inert)` for a chore-only task whose `inert` lists nothin
 exports, read from the task file's criteria and the base in the run dir's brief.
 carry prints `carry <n>` when the latest validation passed at the current last code commit and
 a round at that same code ran the regression suite green, so a final validation would only
-repeat it. Whole comment lines changed since then (`// …`, or a `/* … */` or JSX `{/* … */}`
-on one line) do not count as a change, so a review fix that only rewrote comments carries.
+repeat it. Comments on lines of their own changed since then (`// …`, or a `/* … */` or JSX
+`{/* … */}` over one line or several) do not count as a change, so a review fix that only
+rewrote comments carries.
 A fix that changed only unit tests the unit gate runs (`*.test.*` or `*.spec.*` outside tests/)
 prints `carry <n>, rerun lint tsc unit: …`: those gates are all it can move.
 After a blocked validation it prints `report:` when nothing outside docs has changed since and
@@ -125,6 +128,7 @@ TOOLING = ['tests/validation/README.md', 'playwright.validation.config.ts']
 NOT_CODE = [':!docs', ':!.claude']
 OPEN = re.compile(r'^Status: (open|reopened)$')
 FINDING = re.compile(r'^### (\S+) ')
+FINDING_ID = re.compile(r'\b[VARU]\d+-\d+\b')
 
 
 class Fail(Exception):
@@ -334,7 +338,8 @@ def header(path):
 
 def cmd_row(a):
     trailer = attribution('commit')
-    head = header(a.check) if a.check else []
+    check = a.check and (a.check if os.path.exists(a.check) else os.path.join(a.run_dir, a.check))
+    head = header(check) if check else []
     log = f'{a.run_dir}/log.md'
     d = os.path.normpath(a.run_dir).split(os.sep)
     numbers = re.findall(r'^\| (\d+) \|', read(log), re.M)
@@ -371,7 +376,14 @@ def sections(text, headings, bare):
 
 
 def for_the_pr(path):
-    return sections(read(path), {'For the PR'}, bare=True) if os.path.exists(path) else ''
+    """The file's `## For the PR` lines, without those whose every finding id is fixed there:
+    a review runs once, so no later round drops them (issue #61)."""
+    if not os.path.exists(path):
+        return ''
+    fixed = {m.group(1) for h, fields in findings(path)
+             if fields.get('Status') == 'fixed' and (m := FINDING.match(h))}
+    return '\n'.join(l for l in sections(read(path), {'For the PR'}, bare=True).splitlines()
+                     if not ((ids := FINDING_ID.findall(l)) and set(ids) <= fixed))
 
 
 def latest(d, stem):
@@ -660,11 +672,10 @@ def cmd_carry(a):
         print(f'carry {n}' + (', only comment lines changed since' if code else ''))
 
 
-# A whole line that is one comment: `// …`, or a `/* … */` or JSX `{/* … */}` that opens and
-# closes on it. A directive is code, and so is a block comment that spans lines.
-LINE_COMMENT = re.compile(r'^\s*((?!.*(@ts-|eslint|prettier|istanbul|jest-|vitest-))'
-                          r'(//|/\*((?!\*/).)*\*/\s*$|\{/\*((?!\*/).)*\*/\}\s*$)|$)')
-NOT_LINES = ('Binary files', 'rename ', 'old mode', 'new file', 'deleted file')
+# A stripped line that is one comment: `// …`, or a `/* … */` or JSX `{/* … */}` that opens and
+# closes on it.
+LINE_COMMENT = re.compile(r'^(//.*|/\*((?!\*/).)*\*/|\{/\*((?!\*/).)*\*/\})$')
+DIRECTIVE = re.compile(r'@ts-|eslint|prettier|istanbul|jest-|vitest-')
 
 
 # A unit test the unit gate runs: `*.test.ts(x)` or `*.spec.ts(x)` outside tests/, which holds
@@ -672,16 +683,40 @@ NOT_LINES = ('Binary files', 'rename ', 'old mode', 'new file', 'deleted file')
 UNIT_TEST = re.compile(r'^(?!tests/).*\.(test|spec)\.[jt]sx?$')
 
 
-def code_changed(since, *exclude):
-    """The files outside docs changed since <since> by more than whole comment lines."""
+def code_lines(text):
+    """The file's lines without the blank ones and the comments on lines of their own. A
+    directive is code, and so is a line with code beside its comment."""
     # shortcut: a comment-shaped line inside a template literal or JSX text counts as a comment; parse the file if that ever bites.
-    files, file = set(), ''
-    for l in git('diff', '-U0', since, 'HEAD', '--', '.', *NOT_CODE, *exclude).splitlines():
-        if l.startswith('diff --git '):
-            file = l.split(' b/', 1)[-1]
-        elif l.startswith(NOT_LINES) or (l[:1] in ('+', '-') and not l.startswith(('+++ ', '--- '))
-                                         and not LINE_COMMENT.match(l[1:])):
-            files.add(file)
+    out, tail = [], None
+    for line in text.splitlines():
+        s = line.strip()
+        if tail is not None:
+            # Inside a block comment: `tail` is what may follow its `*/`, `}` for a JSX one.
+            end = s.find('*/')
+            comment = end < 0 or s[end + 2:] == tail
+            if end >= 0:
+                tail = None
+        elif s.startswith(('/*', '{/*')) and '*/' not in s:
+            # Only a block that opens its line: `/*` after code may sit in a string, as in a glob.
+            comment, tail = True, '}' if s[0] == '{' else ''
+        else:
+            comment = not s or LINE_COMMENT.match(s)
+        if not comment or DIRECTIVE.search(s):
+            out.append(line)
+    return out
+
+
+def blob(sha):
+    return subprocess.run(['git', 'cat-file', '-p', sha], capture_output=True).stdout.decode(errors='replace')
+
+
+def code_changed(since, *exclude):
+    """The files outside docs changed since <since> by more than comments and blank lines."""
+    files = set()
+    for l in git('diff', '--raw', since, 'HEAD', '--', '.', *NOT_CODE, *exclude).splitlines():
+        (old_mode, new_mode, old, new, status), paths = l[1:].split('\t')[0].split(), l.split('\t')[1:]
+        if status != 'M' or old_mode != new_mode or code_lines(blob(old)) != code_lines(blob(new)):
+            files.add(paths[-1])
     return files
 
 
@@ -705,10 +740,11 @@ def inert(base):
     while i < len(lines):
         line = lines[i]
         i += 1
-        if line.startswith('+++ '):
-            file = line[6:]
+        if line.startswith('diff --git '):
+            # Not the `+++ ` line, which is /dev/null for a deleted file.
+            file = line.split(' b/', 1)[-1]
             continue
-        if line.startswith('--- ') or line[:1] not in ('+', '-'):
+        if line.startswith(('--- ', '+++ ')) or line[:1] not in ('+', '-'):
             continue
         sign, text = line[0], line[1:]
         if COMMENT.match(text):

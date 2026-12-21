@@ -105,9 +105,10 @@ def main():
             if files.get(f'{name}-diff.png'):
                 shutil.copy(files[f'{name}-diff.png'], os.path.join(out, 'diff', png))
                 pics += ('diff',)
-            ratio = re.search(r'ratio ([0-9.]+) of all image pixels', err)
+            # The count, not the ratio beside it: Playwright rounds that up to a whole percent.
+            count = re.search(r'(\d+) pixels \(ratio', err)
             size = re.search(r'Expected an image (\S+ by \S+), received (\S+ by \S+)', err)
-            result = (f'changed, {float(ratio.group(1)) * 100:.2f}% of pixels' if ratio
+            result = (f'changed, {count.group(1)} pixels' if count
                       else f'changed size, {size.group(1)} to {size.group(2)}' if size
                       else 'changed')
         else:
@@ -118,8 +119,10 @@ def main():
         rows.append(f'| {name} | {result} | ' + ' | '.join(cells) + ' |')
         print(f'{name}: {result}')
 
-    head = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], capture_output=True,
-                          text=True).stdout.strip()
+    # The last code commit, as every report header names it: HEAD is whichever docs commit
+    # an agent working beside this run made last.
+    head = subprocess.run(['git', 'log', '-1', '--format=%h', '--', '.', ':!docs/tasks',
+                           ':!tests/validation'], capture_output=True, text=True).stdout.strip()
     # Pictures stay out of every branch: `loop.py pr-body` pushes them to a ref of their own.
     with open(os.path.join(out, '.gitignore'), 'w') as f:
         f.write('*\n')

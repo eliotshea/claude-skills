@@ -212,7 +212,8 @@ Every file except `log.md`, `survey.md`, `evidence-<n>.md`, `pr-body.md`, `stats
 the human reviewing the pull request. The orchestrator stitches these sections into the pull
 request body with a shell script, without reading them, so each must stand on its own.
 A later round drops every item whose finding is accepted, fixed or ruled on, so the body
-lists only what is still left for a human.
+lists only what is still left for a human. A review has no later round, so `loop.py pr-body`
+leaves out each line whose every finding id is `fixed`: a line about a finding names its id.
 
 ## log.md
 

@@ -91,6 +91,10 @@ still cannot tell after a rerun, that item is `unverified` and it gets a finding
      `tooling` finding whose Expected is the reruns and the base run, so the next runner does
      them and no implementer is asked to decline it.
 
+   A lint or format gate that fails only on files outside that diff needs no base run: those
+   files are as the base has them. It is not a finding. Say so under Observations and add
+   `- Fails at base too: <gate> on <file>` under `## For the PR`.
+
 ## Views
 
 A `[style]` criterion is judged from pictures, because no test was written for it. The task

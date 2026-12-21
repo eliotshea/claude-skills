@@ -57,6 +57,10 @@ plan-format.md's "Task files" lists, in order.
   for each choice, the risks that land here. The loop never opens PLAN.md.
 - **Criteria are falsifiable.** Each one names what a test, a script, a command, a code read or
   a view would see. "Works well" is not a criterion.
+- **Everything the task must build is a numbered criterion.** That includes each prop or
+  signature of an interface the task states, and anything Out of scope says the code "must
+  still" do. The implementer builds from the numbered list and the validator counts it, so a
+  requirement outside the list is built and checked by nobody.
 - **A check that names git is one plain command.** The guard refuses git inside `$(…)`,
   `<(…)`, a chain or a loop (handoff-format.md, "Commands"), so write
   `git diff <ref> -- <path>`, never `diff <(git show <ref>:<path>) <path>`.

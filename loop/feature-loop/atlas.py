@@ -21,7 +21,7 @@ says so.
 merge takes a file of entries headed `### <path>`, stamps each with its object at the base
 commit, and adds or replaces them in the atlas. Every problem is listed at once and the atlas
 is left unchanged: a path missing at the base commit, a `:<line>` range past the end of its
-file, a range beside a code span whose words sit up to MAX_DRIFT lines outside it, a quote
+file (a binary file has no lines, so its ranges go unchecked), a range beside a code span whose words sit up to MAX_DRIFT lines outside it, a quote
 marker that fill-quotes.py would refuse, or an entry over MAX_LINES lines.
 prune removes entries without anyone reading the atlas. With no paths it removes every entry
 whose path is gone at the base commit, which covers deleted and renamed files and
@@ -52,7 +52,7 @@ git object at the commit the entry was written from. Written only through
 
 
 def git(*args):
-    run = subprocess.run(['git', *args], capture_output=True, text=True)
+    run = subprocess.run(['git', *args], capture_output=True, text=True, errors='replace')
     return run.stdout if run.returncode == 0 else None
 
 
@@ -157,7 +157,7 @@ def check(base, path, body, problems):
     if len(body) > MAX_LINES:
         problems.append(f'{path}: {len(body)} lines, over {MAX_LINES}. Keep the index, drop the prose.')
     content = None if path.endswith('/') else git('show', f'{base}:{path}')
-    lines = None if content is None else content.splitlines()
+    lines = None if content is None or '\0' in content else content.splitlines()
     for text in body:
         marker = MARKER.match(text)
         if marker:
