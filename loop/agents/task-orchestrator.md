@@ -140,10 +140,9 @@ reporter alone, as round n + 1 on `evidence-<n>.md`, to rule on the declines.
 or JSX `{/* … */}` over one line or several), or unit tests the unit gate runs.
 
 `carry <n>, rerun lint tsc unit` means the fix touched only those tests. Run the three gates
-yourself, in this order. Lint is the project's `lint` script, or its command without
-`--fix` through `pnpm exec` when the script fixes files:
+yourself, in this order. Lint is the command the overview's gates name:
 
-    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm run lint
+    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 --since <base commit> -- <the overview's lint command>
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run tsc --grep 'error TS' --count -- pnpm exec tsc --noEmit
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py unit
 

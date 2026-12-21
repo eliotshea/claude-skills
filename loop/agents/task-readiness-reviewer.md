@@ -37,7 +37,12 @@ Check, and write a finding for each failure:
 - **Criteria.** Each is falsifiable by a test, script, command, code read or view. Each "How
   to validate" step names the criterion it proves, and every criterion has a step or a test.
   An interface the task states, or a "must still" under Out of scope, that no numbered
-  criterion covers is a finding.
+  criterion covers is a finding. So is a bullet or a sentence under "What must be true" with no
+  number, and a criterion that names no limit for a validator to measure against, such as
+  "stays fast" or "few re-renders" with no number.
+- **Tables against their formula.** A table of values the task derives from a formula or a
+  rule it states: work out each row. A row that disagrees is a finding, because a validation
+  spec that checks the literal number fails on every rerun. Expected gives the computed value.
 - **No manual validation.** A criterion or a step that only the owner can check is a finding:
   an owner check, a real device, a judgement of feel, look or sound. The loop merges this task
   without the owner and builds the next on it. Expected says what plan-format.md's "No manual

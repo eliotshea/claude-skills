@@ -30,7 +30,8 @@ to address in it. The brief is `<run dir>/brief.md`.
 - The brief's Seams under test are the agreed seams the tdd skill asks for, so start without
   confirming them. If a seam the brief names does not exist or cannot be tested, stop and say
   so in `Blocked:` rather than inventing another.
-- `tests/validation/` belongs to the validator. `docs/tasks/**/runs/` belongs to the loop. In
+- `tests/validation/` belongs to the validator, except the type fixes a `code-writer` makes
+  there for a signature it changed. `docs/tasks/**/runs/` belongs to the loop. In
   a findings file you change only the `Status:` and `Fix:` lines of your ids.
 - `docs/tasks/atlas.md` belongs to the scouts, but an entry for a file your commits deleted
   or renamed is yours to remove. You never open the atlas; the prune in "Before you finish"
@@ -250,12 +251,13 @@ A run that committed no code, only findings-file edits, skips steps 1 to 3: writ
 run, no code changed`. Unit tests and tsc are not yours to run: each code-writer runs its cycle's
 tests and tsc, and validation round 1 runs every gate.
 
-1. `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm run lint`, then
+1. `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 --since <base commit> -- <the overview's lint command>`, then
    the project's format check the same way, when `package.json` has a script that runs its
    formatter. Either may fix files, so check `git diff --stat` and commit what it changed:
    `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py commit 'style(<scope>): lint' <paths>`. A
    failure names a file and a line, and so does a warning that lint prints while it exits 0.
-   When the file is in `git diff --name-only <base commit>..HEAD`, it is yours: hand it to a
+   `--since` lists the warnings in your files and counts them on its `- lint:` line: a count
+   above 0 is a failure. When the file is in `git diff --name-only <base commit>..HEAD`, it is yours: hand it to a
    `code-writer` as a `direct` cycle with the failure as its Change. Do not open the code
    yourself. Any other file was like that at the base, so leave it and name it on your
    `Gates:` line.

@@ -165,7 +165,7 @@ type-checks `tests/validation/`, as `next build` does, fails on a broken script.
 Run them one at a time, in this order, output to files, reading only the summaries. `run`
 prints the exit code and the log's path last:
 
-    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm run lint
+    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 --since <base commit> -- <the overview's lint command>
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run tsc --grep 'error TS' --count -- pnpm exec tsc --noEmit
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py unit
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run build --tail 15 -- pnpm run build
@@ -174,9 +174,9 @@ prints the exit code and the log's path last:
 Write `--project=<name>` with the `=`. Without it Playwright reads the spec paths that follow
 as more project names.
 
-Lint and build are the project's `lint` and `build` scripts in `package.json`. When the `lint`
-script fixes files (`--fix`), run its command without `--fix` through `pnpm exec` instead,
-because you record and do not change code: `next lint --fix` becomes `pnpm exec next lint`. The
+Lint is the command the overview's gates name, under "How every task is validated", which
+fixes no file. Lint fails on a non-zero exit, or when its `- lint:` line counts a warning in the
+task's files. Build is the project's `build` script in `package.json`. The
 build must finish before Playwright starts, because both can write the build output.
 
 The views, when the task has a shots spec. The first run also photographs the base commit

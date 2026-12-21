@@ -574,6 +574,22 @@ def test_run_regression_reads_counts_behind_cursor_codes_and_flags_a_failed_exit
     assert lines[1] == '- regression: 3 passed of 3; exit 1'
 
 
+def test_run_since_counts_lint_warnings_in_changed_files_only(repo):
+    base = git(repo, 'rev-parse', 'HEAD')
+    write(repo, 'src/a.ts', 'let x = 1\n')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-q', '-m', 'a')
+    # ESLint's stylish output with an absolute path, then next lint's with `./`.
+    out = (f'{os.path.join(os.path.realpath(repo), "src/a.ts")}\n  1:5  warning  x is unused  no-unused-vars\n'
+           '\nREADME.md\n  2:1  warning  old one  rule\n'
+           './src/a.ts\n3:1  Warning: y is unused.  no-unused-vars\n  4:1  error  bad  rule\n')
+    script = f'import sys; sys.stdout.write({out!r})'
+    lines = loop(repo, 'run', 'lint', '--since', base, '--', sys.executable, '-c', script).stdout.splitlines()
+    assert lines[-4:-1] == ['src/a.ts:1 x is unused  no-unused-vars', 'src/a.ts:3 y is unused.  no-unused-vars',
+                            f'- lint: 2 warnings in files changed since {base}']
+    assert lines[-1].startswith('exit 0, log ')
+
+
 # round-plan, carry and inert
 
 CODE = f'docs/tasks/{FEATURE}/runs/05'

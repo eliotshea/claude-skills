@@ -17,7 +17,7 @@
     python3 <plugin root>/loop/_lib/loop.py carry <run dir>
     python3 <plugin root>/loop/_lib/loop.py inert <base commit>
     python3 <plugin root>/loop/_lib/loop.py baseline <feature> <base commit>
-    python3 <plugin root>/loop/_lib/loop.py run <name> [--grep '<regex>'] [--tail <n>] [--count] -- <command>...
+    python3 <plugin root>/loop/_lib/loop.py run <name> [--grep '<regex>'] [--tail <n>] [--count] [--since <base commit>] -- <command>...
     python3 <plugin root>/loop/_lib/loop.py unit [<test file>...] [-t '<title regex>'] [--related]
     python3 <plugin root>/loop/_lib/loop.py port <start>
 
@@ -97,6 +97,9 @@ run sends a command's output to a log file and prints only the lines matching --
 `regression` also prints `- regression: <passed> passed of <total>` from Playwright's summary,
 skipped tests left out, for the evidence to paste verbatim, with `; exit <code>` after it when
 the run exited non-zero, which carry never counts as green.
+With --since, as lint runs it, it also prints each warning in a file changed since that commit
+as `<file>:<line> <message>`, then `- <name>: <n> warnings in files changed since <commit>`. Lint
+exits 0 on warnings, so this line is how a warning in the task's own files fails the gate.
 unit runs the unit tests, Jest or Vitest alike, and prints each failing file as `FAIL <file>`,
 then `- unit: <failed> failed of <total> files` for the evidence, with `; exit <code>` after it
 when the run exited non-zero, then the exit code and the log's path. With no files it runs
@@ -816,7 +819,30 @@ def cmd_run(a):
             # A non-zero exit is never green, whatever the counts say.
             failed = f'; exit {code}' if code else ''
             print(f'- regression: {counts.get("passed", 0)} passed of {sum(counts.values())}{failed}')
+    if a.since:
+        found = lint_warnings(read(path), set(git('diff', '--name-only', a.since).splitlines()))
+        for w in found:
+            print(w)
+        print(f'- {a.name}: {len(found)} warnings in files changed since {a.since}')
     print(f'exit {code}, log {path}')
+
+
+# shortcut: ESLint's default stylish output only (eslint, next lint), a file line then its
+# `12:5  warning ...` lines; add a pattern if a project's linter prints another format.
+LINT_WARNING = re.compile(r'^\s*(\d+):\d+\s+warning\b:?\s*(.*)', re.I)
+
+
+def lint_warnings(log, changed):
+    """`<file>:<line> <message>` for each warning lint printed in one of the changed files."""
+    found, file = [], None
+    for l in log.splitlines():
+        l = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', l)
+        if l.strip() and not l[0].isspace() and not LINT_WARNING.match(l):
+            name = l.strip()
+            file = os.path.normpath(os.path.relpath(name) if os.path.isabs(name) else name)
+        elif file in changed and (m := LINT_WARNING.match(l)):
+            found.append(f'{file}:{m.group(1)} {m.group(2).strip()}')
+    return found
 
 
 def unit_runner(root='.'):
@@ -961,6 +987,7 @@ def main(argv=None):
     s.add_argument('--grep')
     s.add_argument('--tail', type=int)
     s.add_argument('--count', action='store_true')
+    s.add_argument('--since')
     s = sub.add_parser('unit')
     s.add_argument('files', nargs='*')
     s.add_argument('-t', dest='title')
