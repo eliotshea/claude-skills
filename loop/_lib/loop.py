@@ -54,7 +54,8 @@ a path from the repository root or, as --file does, a name in the run dir.
 pr-body writes `runs/<NN>/pr-body.md` from the run files without anyone reading them. It
 leaves out a `## For the PR` line whose every finding id is `fixed` in that file. A
 task's pictures never reach a branch: it commits `runs/<NN>/shots` to
-`refs/loop-shots/<feature>`, pushes that ref and links the pictures at that commit.
+`refs/loop-shots/<feature>`, pushes that ref and links the pictures at that commit. Each log
+row whose Result starts `admitted ` is listed under its own heading, for the human to check.
 cleanup removes every run file but each `log.md`, the task files, and the plan's drafts,
 evaluation, PLAN.md, readiness and grill files, prunes the atlas, folds every `stats.md` total into `runs/stats.md`,
 every finding that led to a fix into `runs/findings.md` and every `- ` line of a task's
@@ -453,6 +454,11 @@ def cmd_pr_body(a):
             '', '## Code review', for_the_pr(f'{d}/review-1.md')]
     for fb in feedback:
         out += ['', '## Your feedback', for_the_pr(fb)]
+    log = read(f'{d}/log.md') if os.path.exists(f'{d}/log.md') else ''
+    admitted = [f'- Row {m.group(1)}: {m.group(2)}'
+                for m in re.finditer(r'^\| (\d+) \|[^|]*\|[^|]*\|[^|]*\| (admitted [^|]*?) \|', log, re.M)]
+    if admitted:
+        out += ['', '## Admitted without you, for you to check', *admitted]
     disputed = (matching([validation, architecture], 'disputed')
                 + matching([f'{d}/review-1.md', *feedback], 'declined'))
     out += ['', '## Disputed, for you to settle', *(disputed or ['None.']),
