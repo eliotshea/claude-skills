@@ -9,6 +9,7 @@
     python3 <plugin root>/loop/_lib/loop.py start <feature> <NN> <task branch>
     python3 <plugin root>/loop/_lib/loop.py row <run dir> <stage> <agent> '<result>' [--check <file>] [--file <name>] [--usage '<context> <tools> <min>'] [--with <path>...]
     python3 <plugin root>/loop/_lib/loop.py pr-body <feature> <NN>
+    python3 <plugin root>/loop/_lib/loop.py pr-comment <feature> <NN> <task PR number>
     python3 <plugin root>/loop/_lib/loop.py cleanup <feature>
     python3 <plugin root>/loop/_lib/loop.py section <file>... -H '<heading>'... [--bare] [--subheads] [--preamble]
     python3 <plugin root>/loop/_lib/loop.py findings <file> [--status open,reopened] [--owner <o>] [--label <l>] [--titles | --count]
@@ -55,6 +56,8 @@ pr-body writes `runs/<NN>/pr-body.md` from the run files without anyone reading 
 leaves out a `## For the PR` line whose every finding id is `fixed` in that file. A
 task's pictures never reach a branch: it commits `runs/<NN>/shots` to
 `refs/loop-shots/<feature>`, pushes that ref and links the pictures at that commit.
+pr-comment writes `pr-body.md` with its Before and after table swapped for a link to the task's
+pull request, to a file outside the worktree, and prints its path.
 cleanup removes every run file but each `log.md`, the task files, and the plan's drafts,
 evaluation, PLAN.md, readiness and grill files, prunes the atlas, folds every `stats.md` total into `runs/stats.md`,
 every finding that led to a fix into `runs/findings.md` and every `- ` line of a task's
@@ -459,6 +462,14 @@ def cmd_pr_body(a):
             '', attribution('pr')]
     write(f'{d}/pr-body.md', '\n'.join(out) + '\n')
     print(f'{d}/pr-body.md: {len(disputed)} disputed')
+
+
+def cmd_pr_comment(a):
+    body = read(f'{feature_dir(a.feature)}/runs/{a.task}/pr-body.md')
+    body = re.sub(r'(## Before and after\n)(\|.*\n)*', rf"\g<1>On #{a.number}, the task's pull request.\n", body)
+    path = os.path.join(tempfile.mkdtemp(prefix='pr-comment-'), 'pr-comment.md')
+    write(path, body)
+    print(path)
 
 
 def rows(path):
@@ -940,6 +951,9 @@ def main(argv=None):
     s = sub.add_parser('pr-body')
     s.add_argument('feature')
     s.add_argument('task')
+    s = sub.add_parser('pr-comment')
+    for arg in ('feature', 'task', 'number'):
+        s.add_argument(arg)
     s = sub.add_parser('section')
     s.add_argument('files', nargs='+')
     s.add_argument('-H', '--heading', action='append')

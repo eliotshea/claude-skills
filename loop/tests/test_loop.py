@@ -353,6 +353,18 @@ def test_pr_body_style_only_shots_and_no_disputes(repo):
     assert f'| c1 | ![b]({url}/before/a.png?raw=true) | ![a]({url}/after/a.png?raw=true) |' in body
 
 
+def test_pr_comment_links_the_task_pr_instead_of_the_pictures(repo):
+    # Every embedded picture is a request: 44 tasks of them on one page hit GitHub's limit (#70).
+    write(repo, f'{RUN}/pr-body.md', '## Validation\nV\n\n## Before and after\n'
+          '| View | Result | Before | After | Diff |\n|---|---|---|---|---|\n'
+          '| a | changed, 9 pixels | ![before](u/b.png) | ![after](u/a.png) | ![diff](u/d.png) |\n'
+          '\n## Design review\nD\n')
+    path = loop(repo, 'pr-comment', FEATURE, '04', '123').stdout.strip()
+    assert open(path).read() == ('## Validation\nV\n\n## Before and after\n'
+                                 'On #123, the task\'s pull request.\n\n## Design review\nD\n')
+    assert not os.path.abspath(path).startswith(str(repo))  # leaves the worktree clean
+
+
 def test_pr_body_needs_a_validation(repo):
     attributed(repo)
     write(repo, f'{RUN}/brief.md', '## For the PR\nB\n')
