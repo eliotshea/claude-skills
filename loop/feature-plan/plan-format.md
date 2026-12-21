@@ -295,6 +295,11 @@ one task needs.
 
     ## How every task is validated
     ### 1. Automated
+    The gates, one exact command each, which every agent runs as written: lint, type-check,
+    unit, build, and the validation scripts through the validation config, such as
+    `pnpm exec playwright test -c playwright.validation.config.ts --project=validation`. Lint
+    is a command that fixes no file: when the `lint` script passes `--fix`, its command
+    without it through `pnpm exec`, such as `pnpm exec next lint` for `next lint --fix`.
     Its file-map check, and every task check that expects an exact list of changed files, uses
     the pathspec the reviewers use, which leaves out the files the loop itself commits (run
     logs, the atlas, validation scripts):
@@ -345,7 +350,8 @@ their exact heading, so those four headings cannot change without changing the l
 8. `## Out of scope`. What a reader might expect here that another task or nobody does,
    naming which.
 9. `## How to validate`. Automated (the extra greps and specs) and agent browser checks,
-   and no owner checks. Each step names the criterion it proves. A task with style criteria adds a
+   and no owner checks. Each step names the criterion it proves. A spec step runs the
+   overview's validation scripts command, never another config or project. A task with style criteria adds a
    `Views:` list, one line per screen the validator photographs before and after the change:
 
        Views:

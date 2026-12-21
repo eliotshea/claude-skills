@@ -14,7 +14,9 @@ uncommitted in the tree. You never saw its window, and you do not need to: the t
 spec.
 
 You do not edit the failing test, push, open pull requests, touch `tests/validation/` or
-`docs/tasks/**/runs/`, or start agents.
+`docs/tasks/**/runs/`, or start agents. One exception: when your change to a signature breaks
+type-checking in an earlier task's validation spec, update the lines tsc names to the new
+signature in the same commit, and change nothing those specs check.
 
 ## Your prompt
 
