@@ -5,6 +5,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+import time
 
 import pytest
 
@@ -602,6 +603,12 @@ def test_run_since_counts_lint_warnings_in_changed_files_only(repo):
     assert lines[-1].startswith('exit 0, log ')
 
 
+def test_run_regression_counts_a_test_that_passed_on_retry(repo):
+    summary = 'print("  1 flaky"); print("    [regression] a.spec.ts:3:1 > a"); print("  3 passed (1m)")'
+    lines = loop(repo, 'run', 'regression', '--tail', '1', '--', sys.executable, '-c', summary).stdout.splitlines()
+    assert lines[1] == '- regression: 4 passed of 4, 1 flaky'
+
+
 # round-plan, carry and inert
 
 CODE = f'docs/tasks/{FEATURE}/runs/05'
@@ -754,6 +761,40 @@ def test_round_plan_runs_regression_for_an_inert_task_that_is_not_chore_only(rep
     assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: due\n'
 
 
+def test_round_plan_scopes_regression_to_the_features_specs(repo):
+    attributed(repo)
+    write(repo, 'tests/app/old.spec.ts', 'old\n')
+    write(repo, 'tests/validation/README.md', '# V\n\n## Shared files\n\n- `src/shared/*`\n- `package.json`\n\n## Layout\n`src/*`\n')
+    loop(repo, 'commit', 'test: master', 'tests')
+    git(repo, 'push', '-q', 'origin', f'{FEATURE}:master')
+    git(repo, 'fetch', '-q')
+    write(repo, 'tests/app/feat.spec.ts', 'feat\n')
+    write(repo, 'src/a.ts', 'export const a = 1;\n')
+    base = loop(repo, 'commit', 'feat: a', 'src', 'tests').stdout.split()[0]
+    write(repo, f'{CODE}/brief.md', f'# Brief: task 05\nBase: {FEATURE} @ {base}\n')
+    write(repo, 'src/b.ts', 'export const b = 1;\n')
+    loop(repo, 'commit', 'feat: b', 'src', CODE)
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: scoped tests/app/feat.spec.ts\n'
+    evidence(repo, 1, '- regression: 1 passed of 2')
+    evidence(repo, 2, '- regression: 2 passed of 2, 1 flaky')
+    # A fix inside the green round's diff carries it, one outside does not.
+    write(repo, 'src/b.ts', 'export const b = 2;\n')
+    loop(repo, 'commit', 'fix: b', 'src')
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: carried 2\n'
+    write(repo, 'src/c.ts', 'export const c = 1;\n')
+    loop(repo, 'commit', 'fix: c', 'src')
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: scoped tests/app/feat.spec.ts\n'
+    write(repo, 'src/shared/d.ts', 'export const d = 1;\n')
+    loop(repo, 'commit', 'fix: d', 'src')
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: due\n'
+
+
+def test_round_plan_never_carries_a_flaky_run_that_exited_non_zero(repo):
+    attributed(repo)
+    evidence(repo, 1, '- regression: 3 passed of 3, 1 flaky; exit 1')
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: carried 1\nregression: due\n'
+
+
 def test_inert_folds_a_deleted_export(repo):
     attributed(repo)
     write(repo, 'src/a.ts', 'export function gone(\n  x: number,\n) {\n  return x;\n}\nexport const kept = 1;\n')
@@ -880,6 +921,36 @@ def test_port_skips_a_pair_with_a_listener(tmp_path):
         start = taken - taken % 2  # the listener holds start or start + 1
         out = int(sh(str(tmp_path), sys.executable, LOOP, 'port', str(start)))
     assert out != start and (out - start) % 2 == 0
+
+
+def answers(port):
+    import socket
+    try:
+        socket.create_connection(('127.0.0.1', port), timeout=0.2).close()
+        return True
+    except OSError:
+        return False
+
+
+def test_serve_starts_the_projects_server_and_stops_it(repo):
+    port = int(loop(repo, 'port', '4100').stdout)
+    assert loop(repo, 'serve', str(port)).stdout.startswith('no validation:server script')
+    write(repo, 'package.json', '{"scripts": {"validation:server": "x"}}')
+    pnpm = os.path.join(os.path.dirname(repo), 'bin', 'pnpm')
+    with open(pnpm, 'w') as f:
+        f.write(f'#!/bin/sh\nexec {sys.executable} -c "import os, socket, time; s = socket.socket(); '
+                f's.bind((\'127.0.0.1\', int(os.environ[\'VALIDATION_PORT\']))); s.listen(); time.sleep(60)"\n')
+    os.chmod(pnpm, 0o755)
+    assert loop(repo, 'serve', str(port)).stdout.startswith(f'serving {port}, log ')
+    assert answers(port)
+    assert loop(repo, 'serve', str(port), check=False).returncode == 1
+    assert loop(repo, 'serve', str(port), '--stop').stdout == f'stopped {port}\n'
+    for _ in range(20):
+        if not answers(port):
+            break
+        time.sleep(0.1)
+    assert not answers(port)
+    assert loop(repo, 'serve', str(port), '--stop').stdout == f'no server started on {port}\n'
 
 
 # The open issues of 2026-12: #59, #60, #61, #64

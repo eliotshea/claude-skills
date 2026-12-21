@@ -22,6 +22,7 @@
     python3 <plugin root>/loop/_lib/loop.py run <name> [--grep '<regex>'] [--tail <n>] [--count] [--since <base commit>] -- <command>...
     python3 <plugin root>/loop/_lib/loop.py unit [<test file>...] [-t '<title regex>'] [--related]
     python3 <plugin root>/loop/_lib/loop.py port <start>
+    python3 <plugin root>/loop/_lib/loop.py serve <port> [--stop]
 
 Why a script. In a worktree-isolated session Claude Code refuses any Bash command that names
 git in a form it cannot verify: a `;` chain, a loop, a `$(...)`, a variable, a heredoc next to
@@ -82,9 +83,14 @@ neighbour sends no task back by itself.
 round-plan tells a validation round what it may carry instead of running again. `gates:` is
 `all`, `tsc lint` when only validation scripts changed since the last round, or `carried <k>`
 when nothing outside docs and .claude did. `regression:` is `due`, or `carried <k>` when round
-k ran the whole suite green and nothing outside docs, .claude and tests/validation has changed
-since, or `skip (chore, inert)` for a chore-only task whose `inert` lists nothing but deleted
-exports, read from the task file's criteria and the base in the run dir's brief.
+k ran the suite green and nothing outside docs, .claude and tests/validation has changed
+since but files that round's diff from the base already held, or `skip (chore, inert)` for a
+chore-only task whose `inert` lists nothing but deleted exports, read from the task file's
+criteria and the base in the run dir's brief, or `scoped <spec>...` (`scoped none` when there
+is none): the specs under tests/app the feature branch changed since it forked from master.
+It is scoped only when tests/validation/README.md has a `## Shared files` section of
+backticked globs (fnmatch, `*` crosses directories) and nothing in the task's diff matches
+one. Otherwise it is `due`, the whole suite.
 carry prints `carry <n>` when the latest validation passed at the current last code commit and
 a round at that same code ran the regression suite green, so a final validation would only
 repeat it. Comments on lines of their own changed since then (`// …`, or a `/* … */` or JSX
@@ -105,8 +111,9 @@ run sends a command's output to a log file and prints only the lines matching --
 goes under `<run dir>/logs`, which git ignores, for the run log the branch added last, or
 else to the system temp folder. A run whose name starts with `regression`, `regression2` too,
 also prints `- regression: <passed> passed of <total>` from Playwright's summary,
-skipped tests left out, for the evidence to paste verbatim, with `; exit <code>` after it when
-the run exited non-zero, which carry never counts as green.
+skipped tests left out and a test that passed on its retry counted as passed, for the evidence
+to paste verbatim, with `, <n> flaky` after it when any did, and `; exit <code>` when the run
+exited non-zero, which carry never counts as green.
 With --since, as lint runs it, it also prints each warning in a file changed since that commit
 as `<file>:<line> <message>`, then `- <name>: <n> warnings in files changed since <commit>`. Lint
 exits 0 on warnings, so this line is how a warning in the task's own files fails the gate.
@@ -119,13 +126,18 @@ tests that import the files instead. The runner comes from package.json: the `te
 `vp`, `vitest` or `jest`, or else a `vite-plus` or `vitest` dependency, or else Jest.
 port prints the first port from <start>, stepping by 2, where nothing answers on it or on the
 one above it, so a validator never waits on a server another checkout left running.
+serve starts the project's `validation:server` script with VALIDATION_PORT=<port>, detached,
+waits until it answers, and prints `serving <port>, log <path>`. It prints a `no
+validation:server script` line and starts nothing when package.json has none. --stop stops it.
 """
 import argparse
 import contextlib
+import fnmatch
 import glob
 import json
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -647,7 +659,7 @@ def changed(since, *exclude):
 
 
 # A chore task with an inert diff runs only the tests/app specs it touches, and that counts.
-REGRESSION = re.compile(r'^- regression: (?:not run, chore with inert diff; )?(\d+) passed of (\d+)(?!\d|; exit)', re.M)
+REGRESSION = re.compile(r'^- regression: (?:not run, chore with inert diff; )?(\d+) passed of (\d+)(?!\d|.*; exit)', re.M)
 
 
 def green_regression(run_dir):
@@ -670,9 +682,39 @@ def cmd_round_plan(a):
                            else 'tsc lint' if all(f.startswith('tests/validation/') for f in files)
                            else 'all'))
     green = green_regression(a.run_dir)
-    print(f'regression: carried {green[0]}' if green and not changed(green[1], ':!tests/validation')
+    base = task_base(a.run_dir)
+    scope = regression_scope(base)
+    print(f'regression: carried {green[0]}' if green and inside_diff(green[1], base)
           else 'regression: skip (chore, inert)' if chore_inert(a.run_dir)
-          else 'regression: due')
+          else 'regression: due' if scope is None
+          else f'regression: scoped {" ".join(scope) or "none"}')
+
+
+def task_base(run_dir):
+    brief = f'{run_dir}/brief.md'
+    m = os.path.exists(brief) and re.search(r'^Base: .* @ (\S+)', read(brief), re.M)
+    return m and m.group(1)
+
+
+def inside_diff(since, base):
+    """True when every code file changed since <since> was already in base..<since>."""
+    after = set(changed(since, ':!tests/validation'))
+    return not after or bool(base) and after <= set(
+        git('diff', '--name-only', base, since, '--', '.', *NOT_CODE).splitlines())
+
+
+SHARED = 'tests/validation/README.md'
+
+
+def regression_scope(base):
+    """The tests/app specs the feature changed, or None for the whole suite."""
+    shared = re.findall(r'`([^`]+)`', sections(read(SHARED), ['Shared files'], True)) if os.path.exists(SHARED) else []
+    fork = git('merge-base', 'origin/master', 'HEAD', check=False)
+    if not base or not shared or not fork or any(
+            fnmatch.fnmatch(f, g) for f in changed(base) for g in shared):
+        return None
+    return [f for f in git('diff', '--name-only', fork, 'HEAD', '--', 'tests/app').splitlines()
+            if re.search(r'\.spec\.[jt]sx?$', f) and os.path.exists(f)]
 
 
 def chore_inert(run_dir):
@@ -872,7 +914,10 @@ def cmd_run(a):
         if counts:
             # A non-zero exit is never green, whatever the counts say.
             failed = f'; exit {code}' if code else ''
-            print(f'- regression: {counts.get("passed", 0)} passed of {sum(counts.values())}{failed}')
+            # A flaky test passed on its retry: it counts as passed, and is named.
+            flaky = f', {counts["flaky"]} flaky' if counts.get('flaky') else ''
+            print(f'- regression: {counts.get("passed", 0) + counts.get("flaky", 0)} passed of '
+                  f'{sum(counts.values())}{flaky}{failed}')
     if a.since:
         found = lint_warnings(read(path), set(git('diff', '--name-only', a.since).splitlines()))
         for w in found:
@@ -984,6 +1029,49 @@ def cmd_port(a):
     raise Fail(f'No free port pair in {a.start}..{a.start + 99}.')
 
 
+def pid_file(port):
+    return os.path.join(tempfile.gettempdir(), f'loop-serve-{port}.pid')
+
+
+def stop_server(port):
+    """Stop the server serve started on <port>. False when it started none."""
+    path = pid_file(port)
+    if not os.path.exists(path):
+        return False
+    # Its own session, so the group holds pnpm and the server it spawned.
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(int(read(path)), signal.SIGTERM)
+    os.remove(path)
+    return True
+
+
+def cmd_serve(a):
+    if a.stop:
+        print(f'stopped {a.port}' if stop_server(a.port) else f'no server started on {a.port}')
+        return
+    try:
+        scripts = json.loads(read('package.json')).get('scripts', {})
+    except (OSError, ValueError):
+        scripts = {}
+    if 'validation:server' not in scripts:
+        print('no validation:server script: every Playwright call starts its own server')
+        return
+    if answers(a.port):
+        raise Fail(f'Something already answers on {a.port}. Run port again.')
+    log = os.path.join(tempfile.mkdtemp(prefix='run-'), 'server.log')
+    with open(log, 'w') as f:
+        p = subprocess.Popen(['pnpm', 'run', 'validation:server'], env={**os.environ, 'VALIDATION_PORT': str(a.port)},
+                             stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+    write(pid_file(a.port), str(p.pid))
+    deadline = time.time() + 180
+    while not answers(a.port):
+        if p.poll() is not None or time.time() > deadline:
+            stop_server(a.port)
+            raise Fail(f'The server did not answer on {a.port}. Log: {log}')
+        time.sleep(0.5)
+    print(f'serving {a.port}, log {log}')
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='loop.py', description=__doc__.split('\n')[0])
     sub = p.add_subparsers(dest='sub', required=True)
@@ -1051,6 +1139,9 @@ def main(argv=None):
     s.add_argument('-t', dest='title')
     s.add_argument('--related', action='store_true')
     sub.add_parser('port').add_argument('start', type=int)
+    s = sub.add_parser('serve')
+    s.add_argument('port', type=int)
+    s.add_argument('--stop', action='store_true')
     argv = sys.argv[1:] if argv is None else argv
     split = argv.index('--') if '--' in argv else len(argv)
     a = p.parse_args(argv[:split])
