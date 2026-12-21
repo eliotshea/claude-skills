@@ -12,6 +12,7 @@
     python3 <plugin root>/loop/_lib/loop.py cleanup <feature>
     python3 <plugin root>/loop/_lib/loop.py section <file>... -H '<heading>'... [--bare] [--subheads] [--preamble]
     python3 <plugin root>/loop/_lib/loop.py findings <file> [--status open,reopened] [--owner <o>] [--label <l>] [--titles | --count]
+    python3 <plugin root>/loop/_lib/loop.py count <evidence file>
     python3 <plugin root>/loop/_lib/loop.py readiness-set <feature>
     python3 <plugin root>/loop/_lib/loop.py round-plan <run dir>
     python3 <plugin root>/loop/_lib/loop.py carry <run dir>
@@ -54,7 +55,7 @@ a path from the repository root or, as --file does, a name in the run dir.
 pr-body writes `runs/<NN>/pr-body.md` from the run files without anyone reading them. It
 leaves out a `## For the PR` line whose every finding id is `fixed` in that file. A
 task's pictures never reach a branch: it commits `runs/<NN>/shots` to
-`refs/loop-shots/<feature>`, pushes that ref and links the pictures at that commit.
+`refs/loop-shots/<feature>`, pushes that ref (once more when a push fails) and links the pictures at that commit.
 cleanup removes every run file but each `log.md`, the task files, and the plan's drafts,
 evaluation, PLAN.md, readiness and grill files, prunes the atlas, folds every `stats.md` total into `runs/stats.md`,
 every finding that led to a fix into `runs/findings.md` and every `- ` line of a task's
@@ -66,6 +67,9 @@ before the first `## `. With several files each starts with a `==> <file> <==` l
 findings prints the ids of the findings with one of these statuses (open or reopened unless
 --status says otherwise) and, with --owner, that Owner, and with --label, that label after the
 id's dot; their `### ` lines with --titles; or how many there are with --count.
+count prints an evidence file's count line, `<n> passed, <n> failed, ...` in the order of
+OUTCOMES with every zero term left out, from the Outcome column of its Items table. It fails
+when an outcome is none of them or the rows do not add up to `Items:`.
 readiness-set prints the task files the next readiness round reviews: every task without a
 READY readiness file, every task whose own file changed since the `Commit:` its readiness
 file reviewed, and every task `--applies '<NN, NN>'` names (`all` for every task): the tasks
@@ -93,8 +97,10 @@ baseline prints the unit and tsc gate lines of an evidence file whose Commit is 
 commit at the base, which the previous task's validation already ran, or `run`. A `- jest:`
 line, from a run that predates the unit gate, stands for the unit line.
 run sends a command's output to a log file and prints only the lines matching --grep, the last
---tail of them, or their --count, then the exit code and the log's path. A run named
-`regression` also prints `- regression: <passed> passed of <total>` from Playwright's summary,
+--tail of them, or their --count, then the exit code and the log's path. The log, as unit's,
+goes under `<run dir>/logs`, which git ignores, for the run log the branch added last, or
+else to the system temp folder. A run whose name starts with `regression`, `regression2` too,
+also prints `- regression: <passed> passed of <total>` from Playwright's summary,
 skipped tests left out, for the evidence to paste verbatim, with `; exit <code>` after it when
 the run exited non-zero, which carry never counts as green.
 unit runs the unit tests, Jest or Vitest alike, and prints each failing file as `FAIL <file>`,
@@ -425,7 +431,11 @@ def push_shots(name, d):
         return parent
     sha = git('commit-tree', tree, *(['-p', parent] if parent else []), '-m', f'shots: {d}')
     git('update-ref', ref, sha)
-    git('push', '-q', 'origin', f'{sha}:{ref}')
+    try:
+        git('push', '-q', 'origin', f'{sha}:{ref}')
+    except Fail:
+        # A remote disconnect has failed this push where a plain rerun passed.
+        git('push', '-q', 'origin', f'{sha}:{ref}')
     return sha
 
 
@@ -560,6 +570,21 @@ def cmd_findings(a):
     for h, _ in hits:
         m = FINDING.match(h)
         print(h if a.titles else (m.group(1) if m else h))
+
+
+OUTCOMES = ['passed', 'failed', 'blocked', 'carried', 'photographed', 'manual', 'not run']
+
+
+def cmd_count(a):
+    rows = [l for l in sections(read(a.file), {'Items'}, bare=True).splitlines() if l.startswith('|')][2:]
+    # The Outcome cell. A `|` inside a command is written `\|`.
+    outcomes = [re.split(r'(?<!\\)\|', r)[4].strip() for r in rows]
+    if odd := [o for o in outcomes if o not in OUTCOMES]:
+        raise Fail(f'{a.file}: an outcome that is none of {", ".join(OUTCOMES)}: {odd[0]}')
+    items = re.search(r'^Items: (\d+)', read(a.file), re.M)
+    if not items or int(items.group(1)) != len(rows):
+        raise Fail(f'{a.file} says Items: {items and items.group(1)} and has {len(rows)} rows in Items.')
+    print(', '.join(f'{outcomes.count(o)} {o}' for o in OUTCOMES if o in outcomes))
 
 
 # Which tasks a readiness round reviews
@@ -785,9 +810,21 @@ def cmd_baseline(a):
     print(f"{found['unit']}\n{found['tsc']}" if len(found) == 2 else 'run')
 
 
+def run_logs():
+    """`<run dir>/logs`, which git ignores, for the run log this branch added last, or None,
+    the system temp folder, which is cleaned before the reporter or an audit reads the logs."""
+    log = git('log', '-1', '--diff-filter=A', '--format=', '--name-only', '--',
+              'docs/tasks/*/runs/*/log.md', check=False).split('\n')[0]
+    if not log:
+        return None
+    d = os.path.abspath(os.path.join(os.path.dirname(log), 'logs'))
+    write(os.path.join(d, '.gitignore'), '*\n')
+    return d
+
+
 def logged(name, cmd):
-    """Run cmd with its output to <tmp>/<name>.log: (exit code, log path)."""
-    path = os.path.join(tempfile.mkdtemp(prefix='run-'), f'{name}.log')
+    """Run cmd with its output to <logs>/run-*/<name>.log: (exit code, log path)."""
+    path = os.path.join(tempfile.mkdtemp(prefix='run-', dir=run_logs()), f'{name}.log')
     with open(path, 'w') as f:
         # No stdin, so a bare `vitest` runs once instead of watching.
         code = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT).returncode
@@ -806,7 +843,7 @@ def cmd_run(a):
     else:
         for l in lines[-a.tail:] if a.tail else lines:
             print(l)
-    if a.name == 'regression':
+    if a.name.startswith('regression'):
         # Playwright's closing summary: `  116 passed (4.1m)`, `  2 failed`, `  1 flaky`, ...
         # The line reporter puts cursor codes (ESC[1A ESC[2K) before `1 failed`, so strip every CSI.
         counts = {m.group(2): int(m.group(1)) for l in read(path).splitlines()
@@ -953,6 +990,7 @@ def main(argv=None):
     s.add_argument('--label')
     s.add_argument('--titles', action='store_true')
     s.add_argument('--count', action='store_true')
+    sub.add_parser('count').add_argument('file')
     s = sub.add_parser('readiness-set')
     s.add_argument('feature')
     s.add_argument('--applies', default='')
