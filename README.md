@@ -12,7 +12,7 @@ Claude Code skills and agents I use, packaged as the `eliot` plugin. Each direct
 | `unslop` | Cuts AI tells from writing. |
 | `wait-what` | Asks for a re-pitch when an explanation did not land. |
 | `abomunist` | Bob Kaufman's Abomunist Manifesto, as a persona. |
-| `loop/feature-plan` | `/feature-plan`: plans a feature into task files through drafts, grills and readiness review. |
+| `loop/feature-plan` | `/feature-plan`: plans a feature into task files through grills, UI mockups on its own design principles, drafts and readiness review. |
 | `loop/feature-loop` | `/feature-loop`: delivers those tasks one at a time, each a validated PR, through the agents in `loop/agents/`. |
 
 Skills marked `disable-model-invocation: true` only run when you ask for them by name.

@@ -21,6 +21,8 @@
     "./loop/agents/brief-writer.md",
     "./loop/agents/code-reviewer.md",
     "./loop/agents/code-writer.md",
+    "./loop/agents/mockup-critic.md",
+    "./loop/agents/mockup-designer.md",
     "./loop/agents/plan-drafter.md",
     "./loop/agents/plan-evaluator.md",
     "./loop/agents/task-cutter.md",

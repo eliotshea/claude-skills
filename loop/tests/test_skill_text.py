@@ -32,3 +32,12 @@ def test_no_agent_passes_a_second_double_dash_to_pnpm_test():
             for n, line in enumerate(path.read_text().splitlines(), 1)
             if 'pnpm test -- ' in line]
     assert not hits, 'Write `pnpm test <args>`, not `pnpm test -- <args>`:\n' + '\n'.join(hits)
+
+
+def test_the_loop_names_no_outside_design_skill():
+    # The design phase runs on this repo's own principles, rubric and agents.
+    hits = [f'{path.relative_to(REPO_ROOT)}:{n}: {line.strip()}'
+            for path in sorted((REPO_ROOT / 'loop').glob('**/*.md'))
+            for n, line in enumerate(path.read_text().splitlines(), 1)
+            if re.search(r'frontend-design|impeccable', line, re.I)]
+    assert not hits, 'Move the principle into design-principles.md instead:\n' + '\n'.join(hits)

@@ -23,9 +23,14 @@ lines and your definition.
 | `docs/tasks/<feature>/plan-log.md` | router, and the grilling and design sessions | whoever writes the row |
 | `docs/tasks/<feature>/grill/spec.md` | spec grill session | that session |
 | `docs/designs/<feature>.md` | spec grill session, revised by the decision grill | that session |
-| `docs/tasks/<feature>/grill/design.md` | design session, choosing between mockups | that session |
-| `docs/designs/<feature>-mockups/` | design session | that session |
-| `docs/designs/<feature>-visual.md` | design session, only if the spec says `UI: yes` | that session |
+| `docs/tasks/<feature>/design-log.md` | design session | that session |
+| `docs/tasks/<feature>/grill/design.md` | design session, only when the owner asks to be grilled | that session |
+| `docs/designs/<feature>-mockups/<NN>-<name>.html`, `.md` | `mockup-designer`, mode direction | design session |
+| `docs/designs/<feature>-mockups/working.html`, `.md`, and `fork-<name>` | `mockup-designer`, modes revise and polish | design session |
+| `docs/designs/<feature>-mockups/index.html` | design session | that session |
+| `docs/designs/<feature>-mockups/critique.md` | `mockup-critic`, rewritten every time | design session |
+| `docs/designs/<feature>-visual.md` | `mockup-designer`, mode write-up | design session |
+| `docs/tasks/<feature>/design-pr-body.md` | design session | that session |
 | `docs/tasks/<feature>/plans/PLAN-A.md`, `PLAN-B.md` | `plan-drafter`, mode draft | router |
 | `docs/tasks/<feature>/EVALUATION.md` | `plan-evaluator` | router |
 | `docs/tasks/<feature>/grill/decisions.md` | decision grill session | that session |
@@ -50,7 +55,7 @@ lines in the readiness file. The decision grill, settling owner findings, sets t
 
 | Id | Lives in | Written by | Means |
 |---|---|---|---|
-| `T<n>` | the spec's `## Decisions record` table | spec grill, revised by the decision grill and the design session | a settled behaviour |
+| `T<n>` | the spec's `## Decisions record` table | spec grill, revised by the design session and the decision grill | a settled behaviour |
 | `D<n>` | `DECISIONS.md`, `## Owner decisions` | decision grill | a decision the owner made |
 | `E<n>` | `EVALUATION.md`, `## Amendments`, and `DECISIONS.md`, `## Adopted amendments` | the evaluator numbers them, the decision grill adopts them | a change the winning draft needs |
 | `P<n>` | `DECISIONS.md`, `## Planner decisions` | `plan-drafter` in mode plan | a choice the planner made without asking the owner |
@@ -77,42 +82,50 @@ A task cites ids bare: `T4`, `D2`, `E3`, `P1`. A readiness finding id always has
     | 1 | spec grill | session | started | grill/spec.md | | |
     | 2 | spec grill | session | done, 9 rounds, 31 T rows, UI yes | docs/designs/<feature>.md | | |
     | 3 | spec | session | spec PR #201 | | | |
-    | 4 | gate | router | spec PR #201 merged, plan branch cut | | | |
-    | 5 | design | session | started | | | |
-    | 6 | design | session | done, 4 mockups, chose 02 | docs/designs/<feature>-visual.md | | |
-    | 7 | draft | plan-drafter ×2 | A 14 slices 6 questions, B 11 slices 4 questions | plans/ | Σ 169k | 21 |
-    | 7.1 | draft › A | └ plan-drafter | 14 slices, 6 questions | plans/PLAN-A.md | 88k | 21 |
-    | 7.2 | draft › B | └ plan-drafter | 11 slices, 4 questions | plans/PLAN-B.md | 81k | 19 |
-    | 8 | evaluate | plan-evaluator | winner B, 9 amendments, 7 questions | EVALUATION.md | 104k | 18 |
-    | 9 | decision grill | session | started | grill/decisions.md | | |
-    | 10 | decision grill | session | done, 14 D, 8 E adopted, 3 T revised | DECISIONS.md | | |
-    | 11 | plan | plan-drafter | 11 slices, 5 P | PLAN.md | 96k | 22 |
-    | 12 | overview | task-cutter | 15 tasks, 23 files in the map | 00-overview.md | 61k | 9 |
-    | 13 | cut | task-cutter ×11 | 15 tasks, 212 anchors | | Σ 603k | 14 |
-    | 13.1 | cut › slice 1 | └ task-cutter | 2 tasks | 01-, 02- | 49k | 8 |
-    | 13.2 | cut › slice 2 | └ task-cutter | 1 task | 03- | 74k | 14 |
+    | 4 | gate | router | spec PR #201 merged, design branch cut | | | |
+    | 5 | design | session | started | design-log.md | | |
+    | 6 | design | session | written up, 9 rounds, 4 T revised, 2 T added | docs/designs/<feature>-visual.md | | |
+    | 7 | design PR | router | design PR #205 | | | |
+    | 8 | gate | router | design PR #205 merged, plan branch cut | | | |
+    | 9 | draft | plan-drafter ×2 | A 14 slices 6 questions, B 11 slices 4 questions | plans/ | Σ 169k | 21 |
+    | 9.1 | draft › A | └ plan-drafter | 14 slices, 6 questions | plans/PLAN-A.md | 88k | 21 |
+    | 9.2 | draft › B | └ plan-drafter | 11 slices, 4 questions | plans/PLAN-B.md | 81k | 19 |
+    | 10 | evaluate | plan-evaluator | winner B, 9 amendments, 7 questions | EVALUATION.md | 104k | 18 |
+    | 11 | decision grill | session | started | grill/decisions.md | | |
+    | 12 | decision grill | session | done, 14 D, 8 E adopted, 3 T revised | DECISIONS.md | | |
+    | 13 | plan | plan-drafter | 11 slices, 5 P | PLAN.md | 96k | 22 |
+    | 14 | overview | task-cutter | 15 tasks, 23 files in the map | 00-overview.md | 61k | 9 |
+    | 15 | cut | task-cutter ×11 | 15 tasks, 212 anchors | | Σ 603k | 14 |
+    | 15.1 | cut › slice 1 | └ task-cutter | 2 tasks | 01-, 02- | 49k | 8 |
+    | 15.2 | cut › slice 2 | └ task-cutter | 1 task | 03- | 74k | 14 |
     | … | | | | | | |
-    | 13.11 | cut › slice 11 | └ task-cutter | 1 task | 15- | 52k | 9 |
-    | 14 | reconcile | task-cutter | 9 fixes in 6 files | | 48k | 6 |
-    | 15 | readiness 1 | task-readiness-reviewer ×15 | 4 ready, 11 blocked, 31 blocking, 1 owner | readiness/ | Σ 712k | 12 |
-    | 15.1 | readiness 1 › 01 | └ task-readiness-reviewer | BLOCKED, 3 blocking | readiness/01.md | 44k | 7 |
+    | 15.11 | cut › slice 11 | └ task-cutter | 1 task | 15- | 52k | 9 |
+    | 16 | reconcile | task-cutter | 9 fixes in 6 files | | 48k | 6 |
+    | 17 | readiness 1 | task-readiness-reviewer ×15 | 4 ready, 11 blocked, 31 blocking, 1 owner | readiness/ | Σ 712k | 12 |
+    | 17.1 | readiness 1 › 01 | └ task-readiness-reviewer | BLOCKED, 3 blocking | readiness/01.md | 44k | 7 |
     | … | | | | | | |
-    | 15.15 | readiness 1 › 15 | └ task-readiness-reviewer | READY | readiness/15.md | 67k | 12 |
-    | 16 | fix 1 | task-cutter | 30 fixed, 1 declined | | 58k | 10 |
-    | 17 | readiness 2 | task-readiness-reviewer ×15 | 15 ready | readiness/ | Σ 588k | 8 |
-    | 17.1 | readiness 2 › 01 | └ task-readiness-reviewer | READY | readiness/01.md | 38k | 5 |
+    | 17.15 | readiness 1 › 15 | └ task-readiness-reviewer | READY | readiness/15.md | 67k | 12 |
+    | 18 | fix 1 | task-cutter | 30 fixed, 1 declined | | 58k | 10 |
+    | 19 | readiness 2 | task-readiness-reviewer ×15 | 15 ready | readiness/ | Σ 588k | 8 |
+    | 19.1 | readiness 2 › 01 | └ task-readiness-reviewer | READY | readiness/01.md | 38k | 5 |
     | … | | | | | | |
-    | 17.15 | readiness 2 › 15 | └ task-readiness-reviewer | READY | readiness/15.md | 52k | 8 |
-    | 18 | plan PR | router | plan PR #214 | | | |
+    | 19.15 | readiness 2 › 15 | └ task-readiness-reviewer | READY | readiness/15.md | 52k | 8 |
+    | 20 | plan PR | router | plan PR #216 | | | |
 
-Row 0 is on the feature branch, spec rows on the spec branch, and every later row on the plan
-branch, which inherits the earlier ones when the spec PR merges.
+Row 0 is on the feature branch, spec rows on the spec branch, design rows on the design
+branch, and every later row on the plan branch, which inherits the earlier ones when the spec
+and design PRs merge. A feature without UI has no design rows, and its spec gate says `plan
+branch cut`. A design reopened after its write-up logs `design | session | reopened`, and later another
+`written up` row and `design PR` row.
+
+Design rounds are not rows. Each is a commit, `docs(<feature>): design round <n>`, and a
+section of `design-log.md`.
 
 Each row is its own commit, `docs(<feature>): plan row <#>`, carrying the files that step wrote.
 A parallel step (`×N`) gets a row for the step and a sub-row under it for every agent, so
 each agent's context is on record. The step row's Context is the sum of its sub-rows, written
 `Σ 712k`, and its Min is wall clock from the first dispatch to the last return. A sub-row's `#`
-is the step's number and a counter (`15.1`, `15.2`), its Phase is the step's phase and
+is the step's number and a counter (`17.1`, `17.2`), its Phase is the step's phase and
 `› <which one>` (the draft's letter, the slice, the task number), its Agent is the type after
 `└ `, and its Result and File are that agent's own. The `…` rows above stand for sub-rows
 left out of this example; the log writes every one. The step row and its sub-rows are one
@@ -123,7 +136,7 @@ retry adds its numbers to its agent's row with `+`, and the step row's sum count
 from files already in the tree ends its Result with `, from resume`.
 
 Sessions with the owner log `started` when they begin and `done, ...` when they write their
-output. The router's own rows have `router` as Agent and one of these phases: `start`, `gate`,
+output. The router's own rows have `router` as Agent and one of these phases: `start`, `gate`, `design PR`,
 `readiness: owner questions`, `feedback`, `plan PR`, `plan PR updated`, `stopped`.
 
 ## The spec
@@ -151,9 +164,64 @@ output. The router's own rows have `router` as Agent and one of these phases: `s
 `Revised <date> after <what>: <T ids>` line under the header and edits the rows in place,
 saying `(revised <date>; was <old answer>)` in the row.
 
+## design-log.md
+
+The design phase's whole state. A fresh session, and every design agent, starts from it.
+Everything above `## Rounds` is the current state, rewritten as rounds land and kept short.
+Agents read down to `## Rounds` and the last round under it.
+
+    # Design log: <feature>
+    Stage: <directions | refine>
+    Working mockup: <path, or none yet>
+    Taste: <the project's taste files, comma-separated>
+    PR: #<n>
+
+    ## Settled
+    - <a choice the owner made, in their terms> (round <n>)
+    ## Declined
+    - <an idea the owner turned down, so nobody offers it again> (round <n>)
+    ## Open
+    - <something the owner said they were unsure of> (round <n>)
+    ## Spec rows
+    - T<n> revised (round <n>), T<n> added (round <n>)
+
+    ## Rounds
+    ### Round <n>, <YYYY-MM-DD>, <directions | notes | pick | critique | polish | fork | grill | write-up>
+    The owner's words, verbatim. Round 1 holds the leanings.
+    Result: <the agent's Applied, Declined and Noticed lines, or the critique's headings>
+
+The owner's words go in before the dispatch and `Result:` after the agent returns, so a round
+with words and no `Result:` is one that was cut off. Only the owner's own choices go under
+Settled. A change a designer or a critic made that the owner has not spoken about is not
+settled.
+
+## The visual spec
+
+`docs/designs/<feature>-visual.md`, written from the working mockup when the owner asks for
+the write-up, and written again after any later round:
+
+    # Visual spec: <title>
+    Status: IN REVIEW, then APPROVED when the design PR merges
+    Mockup: docs/designs/<feature>-mockups/working.html
+    Settled over <n> rounds, <first date> to <last date>
+    Spec rows changed: <T ids, or none>
+
+    ## The idea
+    ## Layout
+    ## <one section per surface, with its states>
+    ## Phone
+    ## Motion
+    ## What it gives up
+
+`head -6` is its header. It describes the mockup precisely enough to build from without
+opening it, in the app's own names for components, sizes and colours. Where it and the mockup
+disagree, it wins, because it is what the tasks cite.
+
 ## Grill files
 
-`grill/spec.md` and `grill/decisions.md` are each grill's whole state. A fresh session picks a
+`grill/spec.md` and `grill/decisions.md` are each grill's whole state. `grill/design.md` has
+the same format and exists only when the owner asks to be grilled during design, where
+`design-log.md` is the state and the grill file is its record. A fresh session picks a
 grill up from the last `Frontier:` line and nothing else.
 
     # Grill: <spec | decisions>, <feature>
