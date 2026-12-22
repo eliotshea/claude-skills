@@ -176,9 +176,15 @@ Its final message is four lines: `Task:`, `Result:`, `Why:` when it did not fini
    the message say, and wait.
    - `Result: escalated` or `stopped`: note the snags (step 4), then go to "Escalations".
 2. **Post the body** on the feature branch's pull request into `master` (Setup, step 6),
-   where the human reviews:
+   where the human reviews. The pictures stay on the task's pull request: every embedded
+   picture is a request, and one page holding every task's pictures hits GitHub's rate limit.
+   This prints the path of a copy whose Before and after table is a link to that pull request:
 
-       gh api repos/{owner}/{repo}/issues/<feature pull request number>/comments -F body=@<run dir>/pr-body.md
+       python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py pr-comment <feature> <NN> <number>
+
+   Post that copy:
+
+       gh api repos/{owner}/{repo}/issues/<feature pull request number>/comments -F body=@<the path it printed>
 
 3. **Merge** the task's pull request yourself:
 
@@ -192,7 +198,7 @@ Its final message is four lines: `Task:`, `Result:`, `Why:` when it did not fini
 
    No human reads a task's pull request before it merges. Its validation and both reviews are
    its gate, and what is left for a human (disputed findings, the before and after pictures)
-   is in that comment.
+   is in that comment or one click from it.
 4. **Note the snags.** See "Snags and loop bugs".
 5. Go to "Find where you are", step 2.
 
@@ -261,9 +267,17 @@ pull request that is clean and marked ready.
    removes those files, so after it these numbers are only in your context: a session resumed
    past the cleanup points the human at the comments instead.
 2. **Clean up.** Run "Cleanup". It is the last task on the feature branch.
-3. **Mark it ready.** The feature pull request was opened as a draft. Now that it holds
-   every task and no run files, `gh pr ready <feature pull request number>`. It changes
-   nothing on a pull request that is already ready.
+3. **Mark it ready.** A task whose diff touched no shared file ran only the feature's own
+   specs, so run the whole regression suite once first, on the port `loop.py port 3100`
+   prints:
+
+       VALIDATION_PORT=<port> python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run regression --tail 40 -- pnpm exec playwright test -c playwright.validation.config.ts --project=regression
+
+   When its `- regression:` line shows a test that failed, do not mark it ready: tell the
+   human which specs failed and the log path, and stop. The feature pull request was opened
+   as a draft. Now that it holds every task and no run files,
+   `gh pr ready <feature pull request number>`. It changes nothing on a pull request that is
+   already ready.
 4. Stop and tell the human: the feature pull request's URL
    (`gh pr list --base master --head <feature-branch> --json url -q '.[].url'`), and that it
    is cleaned up and ready for review; that each task's result, disputed findings and

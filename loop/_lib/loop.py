@@ -9,17 +9,20 @@
     python3 <plugin root>/loop/_lib/loop.py start <feature> <NN> <task branch>
     python3 <plugin root>/loop/_lib/loop.py row <run dir> <stage> <agent> '<result>' [--check <file>] [--file <name>] [--usage '<context> <tools> <min>'] [--with <path>...]
     python3 <plugin root>/loop/_lib/loop.py pr-body <feature> <NN>
+    python3 <plugin root>/loop/_lib/loop.py pr-comment <feature> <NN> <task PR number>
     python3 <plugin root>/loop/_lib/loop.py cleanup <feature>
     python3 <plugin root>/loop/_lib/loop.py section <file>... -H '<heading>'... [--bare] [--subheads] [--preamble]
     python3 <plugin root>/loop/_lib/loop.py findings <file> [--status open,reopened] [--owner <o>] [--label <l>] [--titles | --count]
+    python3 <plugin root>/loop/_lib/loop.py count <evidence file>
     python3 <plugin root>/loop/_lib/loop.py readiness-set <feature>
     python3 <plugin root>/loop/_lib/loop.py round-plan <run dir>
     python3 <plugin root>/loop/_lib/loop.py carry <run dir>
     python3 <plugin root>/loop/_lib/loop.py inert <base commit>
     python3 <plugin root>/loop/_lib/loop.py baseline <feature> <base commit>
-    python3 <plugin root>/loop/_lib/loop.py run <name> [--grep '<regex>'] [--tail <n>] [--count] -- <command>...
+    python3 <plugin root>/loop/_lib/loop.py run <name> [--grep '<regex>'] [--tail <n>] [--count] [--since <base commit>] -- <command>...
     python3 <plugin root>/loop/_lib/loop.py unit [<test file>...] [-t '<title regex>'] [--related]
     python3 <plugin root>/loop/_lib/loop.py port <start>
+    python3 <plugin root>/loop/_lib/loop.py serve <port> [--stop]
 
 Why a script. In a worktree-isolated session Claude Code refuses any Bash command that names
 git in a form it cannot verify: a `;` chain, a loop, a `$(...)`, a variable, a heredoc next to
@@ -54,7 +57,10 @@ a path from the repository root or, as --file does, a name in the run dir.
 pr-body writes `runs/<NN>/pr-body.md` from the run files without anyone reading them. It
 leaves out a `## For the PR` line whose every finding id is `fixed` in that file. A
 task's pictures never reach a branch: it commits `runs/<NN>/shots` to
-`refs/loop-shots/<feature>`, pushes that ref and links the pictures at that commit.
+`refs/loop-shots/<feature>`, pushes that ref (once more when a push fails) and links the pictures at that commit. Each log
+row whose Result starts `admitted ` is listed under its own heading, for the human to check.
+pr-comment writes `pr-body.md` with its Before and after table swapped for a link to the task's
+pull request, to a file outside the worktree, and prints its path.
 cleanup removes every run file but each `log.md`, the task files, and the plan's drafts,
 evaluation, PLAN.md, readiness and grill files, prunes the atlas, folds every `stats.md` total into `runs/stats.md`,
 every finding that led to a fix into `runs/findings.md` and every `- ` line of a task's
@@ -66,6 +72,9 @@ before the first `## `. With several files each starts with a `==> <file> <==` l
 findings prints the ids of the findings with one of these statuses (open or reopened unless
 --status says otherwise) and, with --owner, that Owner, and with --label, that label after the
 id's dot; their `### ` lines with --titles; or how many there are with --count.
+count prints an evidence file's count line, `<n> passed, <n> failed, ...` in the order of
+OUTCOMES with every zero term left out, from the Outcome column of its Items table. It fails
+when an outcome is none of them or the rows do not add up to `Items:`.
 readiness-set prints the task files the next readiness round reviews: every task without a
 READY readiness file, every task whose own file changed since the `Commit:` its readiness
 file reviewed, and every task `--applies '<NN, NN>'` names (`all` for every task): the tasks
@@ -74,9 +83,14 @@ neighbour sends no task back by itself.
 round-plan tells a validation round what it may carry instead of running again. `gates:` is
 `all`, `tsc lint` when only validation scripts changed since the last round, or `carried <k>`
 when nothing outside docs and .claude did. `regression:` is `due`, or `carried <k>` when round
-k ran the whole suite green and nothing outside docs, .claude and tests/validation has changed
-since, or `skip (chore, inert)` for a chore-only task whose `inert` lists nothing but deleted
-exports, read from the task file's criteria and the base in the run dir's brief.
+k ran the suite green and nothing outside docs, .claude and tests/validation has changed
+since but files that round's diff from the base already held, or `skip (chore, inert)` for a
+chore-only task whose `inert` lists nothing but deleted exports, read from the task file's
+criteria and the base in the run dir's brief, or `scoped <spec>...` (`scoped none` when there
+is none): the specs under tests/app the feature branch changed since it forked from master.
+It is scoped only when tests/validation/README.md has a `## Shared files` section of
+backticked globs (fnmatch, `*` crosses directories) and nothing in the task's diff matches
+one. Otherwise it is `due`, the whole suite.
 carry prints `carry <n>` when the latest validation passed at the current last code commit and
 a round at that same code ran the regression suite green, so a final validation would only
 repeat it. Comments on lines of their own changed since then (`// …`, or a `/* … */` or JSX
@@ -93,10 +107,16 @@ baseline prints the unit and tsc gate lines of an evidence file whose Commit is 
 commit at the base, which the previous task's validation already ran, or `run`. A `- jest:`
 line, from a run that predates the unit gate, stands for the unit line.
 run sends a command's output to a log file and prints only the lines matching --grep, the last
---tail of them, or their --count, then the exit code and the log's path. A run named
-`regression` also prints `- regression: <passed> passed of <total>` from Playwright's summary,
-skipped tests left out, for the evidence to paste verbatim, with `; exit <code>` after it when
-the run exited non-zero, which carry never counts as green.
+--tail of them, or their --count, then the exit code and the log's path. The log, as unit's,
+goes under `<run dir>/logs`, which git ignores, for the run log the branch added last, or
+else to the system temp folder. A run whose name starts with `regression`, `regression2` too,
+also prints `- regression: <passed> passed of <total>` from Playwright's summary,
+skipped tests left out and a test that passed on its retry counted as passed, for the evidence
+to paste verbatim, with `, <n> flaky` after it when any did, and `; exit <code>` when the run
+exited non-zero, which carry never counts as green.
+With --since, as lint runs it, it also prints each warning in a file changed since that commit
+as `<file>:<line> <message>`, then `- <name>: <n> warnings in files changed since <commit>`. Lint
+exits 0 on warnings, so this line is how a warning in the task's own files fails the gate.
 unit runs the unit tests, Jest or Vitest alike, and prints each failing file as `FAIL <file>`,
 then `- unit: <failed> failed of <total> files` for the evidence, with `; exit <code>` after it
 when the run exited non-zero, then the exit code and the log's path. With no files it runs
@@ -106,13 +126,18 @@ tests that import the files instead. The runner comes from package.json: the `te
 `vp`, `vitest` or `jest`, or else a `vite-plus` or `vitest` dependency, or else Jest.
 port prints the first port from <start>, stepping by 2, where nothing answers on it or on the
 one above it, so a validator never waits on a server another checkout left running.
+serve starts the project's `validation:server` script with VALIDATION_PORT=<port>, detached,
+waits until it answers, and prints `serving <port>, log <path>`. It prints a `no
+validation:server script` line and starts nothing when package.json has none. --stop stops it.
 """
 import argparse
 import contextlib
+import fnmatch
 import glob
 import json
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -425,7 +450,11 @@ def push_shots(name, d):
         return parent
     sha = git('commit-tree', tree, *(['-p', parent] if parent else []), '-m', f'shots: {d}')
     git('update-ref', ref, sha)
-    git('push', '-q', 'origin', f'{sha}:{ref}')
+    try:
+        git('push', '-q', 'origin', f'{sha}:{ref}')
+    except Fail:
+        # A remote disconnect has failed this push where a plain rerun passed.
+        git('push', '-q', 'origin', f'{sha}:{ref}')
     return sha
 
 
@@ -453,12 +482,25 @@ def cmd_pr_body(a):
             '', '## Code review', for_the_pr(f'{d}/review-1.md')]
     for fb in feedback:
         out += ['', '## Your feedback', for_the_pr(fb)]
+    log = read(f'{d}/log.md') if os.path.exists(f'{d}/log.md') else ''
+    admitted = [f'- Row {m.group(1)}: {m.group(2)}'
+                for m in re.finditer(r'^\| (\d+) \|[^|]*\|[^|]*\|[^|]*\| (admitted [^|]*?) \|', log, re.M)]
+    if admitted:
+        out += ['', '## Admitted without you, for you to check', *admitted]
     disputed = (matching([validation, architecture], 'disputed')
                 + matching([f'{d}/review-1.md', *feedback], 'declined'))
     out += ['', '## Disputed, for you to settle', *(disputed or ['None.']),
             '', attribution('pr')]
     write(f'{d}/pr-body.md', '\n'.join(out) + '\n')
     print(f'{d}/pr-body.md: {len(disputed)} disputed')
+
+
+def cmd_pr_comment(a):
+    body = read(f'{feature_dir(a.feature)}/runs/{a.task}/pr-body.md')
+    body = re.sub(r'(## Before and after\n)(\|.*\n)*', rf"\g<1>On #{a.number}, the task's pull request.\n", body)
+    path = os.path.join(tempfile.mkdtemp(prefix='pr-comment-'), 'pr-comment.md')
+    write(path, body)
+    print(path)
 
 
 def rows(path):
@@ -562,6 +604,21 @@ def cmd_findings(a):
         print(h if a.titles else (m.group(1) if m else h))
 
 
+OUTCOMES = ['passed', 'failed', 'blocked', 'carried', 'photographed', 'manual', 'not run']
+
+
+def cmd_count(a):
+    rows = [l for l in sections(read(a.file), {'Items'}, bare=True).splitlines() if l.startswith('|')][2:]
+    # The Outcome cell. A `|` inside a command is written `\|`.
+    outcomes = [re.split(r'(?<!\\)\|', r)[4].strip() for r in rows]
+    if odd := [o for o in outcomes if o not in OUTCOMES]:
+        raise Fail(f'{a.file}: an outcome that is none of {", ".join(OUTCOMES)}: {odd[0]}')
+    items = re.search(r'^Items: (\d+)', read(a.file), re.M)
+    if not items or int(items.group(1)) != len(rows):
+        raise Fail(f'{a.file} says Items: {items and items.group(1)} and has {len(rows)} rows in Items.')
+    print(', '.join(f'{outcomes.count(o)} {o}' for o in OUTCOMES if o in outcomes))
+
+
 # Which tasks a readiness round reviews
 
 TASK = re.compile(r'^(?!00-)(\d\d[a-z]?)-.*\.md$')
@@ -602,7 +659,7 @@ def changed(since, *exclude):
 
 
 # A chore task with an inert diff runs only the tests/app specs it touches, and that counts.
-REGRESSION = re.compile(r'^- regression: (?:not run, chore with inert diff; )?(\d+) passed of (\d+)(?!\d|; exit)', re.M)
+REGRESSION = re.compile(r'^- regression: (?:not run, chore with inert diff; )?(\d+) passed of (\d+)(?!\d|.*; exit)', re.M)
 
 
 def green_regression(run_dir):
@@ -625,9 +682,39 @@ def cmd_round_plan(a):
                            else 'tsc lint' if all(f.startswith('tests/validation/') for f in files)
                            else 'all'))
     green = green_regression(a.run_dir)
-    print(f'regression: carried {green[0]}' if green and not changed(green[1], ':!tests/validation')
+    base = task_base(a.run_dir)
+    scope = regression_scope(base)
+    print(f'regression: carried {green[0]}' if green and inside_diff(green[1], base)
           else 'regression: skip (chore, inert)' if chore_inert(a.run_dir)
-          else 'regression: due')
+          else 'regression: due' if scope is None
+          else f'regression: scoped {" ".join(scope) or "none"}')
+
+
+def task_base(run_dir):
+    brief = f'{run_dir}/brief.md'
+    m = os.path.exists(brief) and re.search(r'^Base: .* @ (\S+)', read(brief), re.M)
+    return m and m.group(1)
+
+
+def inside_diff(since, base):
+    """True when every code file changed since <since> was already in base..<since>."""
+    after = set(changed(since, ':!tests/validation'))
+    return not after or bool(base) and after <= set(
+        git('diff', '--name-only', base, since, '--', '.', *NOT_CODE).splitlines())
+
+
+SHARED = 'tests/validation/README.md'
+
+
+def regression_scope(base):
+    """The tests/app specs the feature changed, or None for the whole suite."""
+    shared = re.findall(r'`([^`]+)`', sections(read(SHARED), ['Shared files'], True)) if os.path.exists(SHARED) else []
+    fork = git('merge-base', 'origin/master', 'HEAD', check=False)
+    if not base or not shared or not fork or any(
+            fnmatch.fnmatch(f, g) for f in changed(base) for g in shared):
+        return None
+    return [f for f in git('diff', '--name-only', fork, 'HEAD', '--', 'tests/app').splitlines()
+            if re.search(r'\.spec\.[jt]sx?$', f) and os.path.exists(f)]
 
 
 def chore_inert(run_dir):
@@ -785,9 +872,21 @@ def cmd_baseline(a):
     print(f"{found['unit']}\n{found['tsc']}" if len(found) == 2 else 'run')
 
 
+def run_logs():
+    """`<run dir>/logs`, which git ignores, for the run log this branch added last, or None,
+    the system temp folder, which is cleaned before the reporter or an audit reads the logs."""
+    log = git('log', '-1', '--diff-filter=A', '--format=', '--name-only', '--',
+              'docs/tasks/*/runs/*/log.md', check=False).split('\n')[0]
+    if not log:
+        return None
+    d = os.path.abspath(os.path.join(os.path.dirname(log), 'logs'))
+    write(os.path.join(d, '.gitignore'), '*\n')
+    return d
+
+
 def logged(name, cmd):
-    """Run cmd with its output to <tmp>/<name>.log: (exit code, log path)."""
-    path = os.path.join(tempfile.mkdtemp(prefix='run-'), f'{name}.log')
+    """Run cmd with its output to <logs>/run-*/<name>.log: (exit code, log path)."""
+    path = os.path.join(tempfile.mkdtemp(prefix='run-', dir=run_logs()), f'{name}.log')
     with open(path, 'w') as f:
         # No stdin, so a bare `vitest` runs once instead of watching.
         code = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT).returncode
@@ -806,7 +905,7 @@ def cmd_run(a):
     else:
         for l in lines[-a.tail:] if a.tail else lines:
             print(l)
-    if a.name == 'regression':
+    if a.name.startswith('regression'):
         # Playwright's closing summary: `  116 passed (4.1m)`, `  2 failed`, `  1 flaky`, ...
         # The line reporter puts cursor codes (ESC[1A ESC[2K) before `1 failed`, so strip every CSI.
         counts = {m.group(2): int(m.group(1)) for l in read(path).splitlines()
@@ -815,8 +914,34 @@ def cmd_run(a):
         if counts:
             # A non-zero exit is never green, whatever the counts say.
             failed = f'; exit {code}' if code else ''
-            print(f'- regression: {counts.get("passed", 0)} passed of {sum(counts.values())}{failed}')
+            # A flaky test passed on its retry: it counts as passed, and is named.
+            flaky = f', {counts["flaky"]} flaky' if counts.get('flaky') else ''
+            print(f'- regression: {counts.get("passed", 0) + counts.get("flaky", 0)} passed of '
+                  f'{sum(counts.values())}{flaky}{failed}')
+    if a.since:
+        found = lint_warnings(read(path), set(git('diff', '--name-only', a.since).splitlines()))
+        for w in found:
+            print(w)
+        print(f'- {a.name}: {len(found)} warnings in files changed since {a.since}')
     print(f'exit {code}, log {path}')
+
+
+# shortcut: ESLint's default stylish output only (eslint, next lint), a file line then its
+# `12:5  warning ...` lines; add a pattern if a project's linter prints another format.
+LINT_WARNING = re.compile(r'^\s*(\d+):\d+\s+warning\b:?\s*(.*)', re.I)
+
+
+def lint_warnings(log, changed):
+    """`<file>:<line> <message>` for each warning lint printed in one of the changed files."""
+    found, file = [], None
+    for l in log.splitlines():
+        l = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', l)
+        if l.strip() and not l[0].isspace() and not LINT_WARNING.match(l):
+            name = l.strip()
+            file = os.path.normpath(os.path.relpath(name) if os.path.isabs(name) else name)
+        elif file in changed and (m := LINT_WARNING.match(l)):
+            found.append(f'{file}:{m.group(1)} {m.group(2).strip()}')
+    return found
 
 
 def unit_runner(root='.'):
@@ -904,6 +1029,49 @@ def cmd_port(a):
     raise Fail(f'No free port pair in {a.start}..{a.start + 99}.')
 
 
+def pid_file(port):
+    return os.path.join(tempfile.gettempdir(), f'loop-serve-{port}.pid')
+
+
+def stop_server(port):
+    """Stop the server serve started on <port>. False when it started none."""
+    path = pid_file(port)
+    if not os.path.exists(path):
+        return False
+    # Its own session, so the group holds pnpm and the server it spawned.
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(int(read(path)), signal.SIGTERM)
+    os.remove(path)
+    return True
+
+
+def cmd_serve(a):
+    if a.stop:
+        print(f'stopped {a.port}' if stop_server(a.port) else f'no server started on {a.port}')
+        return
+    try:
+        scripts = json.loads(read('package.json')).get('scripts', {})
+    except (OSError, ValueError):
+        scripts = {}
+    if 'validation:server' not in scripts:
+        print('no validation:server script: every Playwright call starts its own server')
+        return
+    if answers(a.port):
+        raise Fail(f'Something already answers on {a.port}. Run port again.')
+    log = os.path.join(tempfile.mkdtemp(prefix='run-'), 'server.log')
+    with open(log, 'w') as f:
+        p = subprocess.Popen(['pnpm', 'run', 'validation:server'], env={**os.environ, 'VALIDATION_PORT': str(a.port)},
+                             stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+    write(pid_file(a.port), str(p.pid))
+    deadline = time.time() + 180
+    while not answers(a.port):
+        if p.poll() is not None or time.time() > deadline:
+            stop_server(a.port)
+            raise Fail(f'The server did not answer on {a.port}. Log: {log}')
+        time.sleep(0.5)
+    print(f'serving {a.port}, log {log}')
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='loop.py', description=__doc__.split('\n')[0])
     sub = p.add_subparsers(dest='sub', required=True)
@@ -940,6 +1108,9 @@ def main(argv=None):
     s = sub.add_parser('pr-body')
     s.add_argument('feature')
     s.add_argument('task')
+    s = sub.add_parser('pr-comment')
+    for arg in ('feature', 'task', 'number'):
+        s.add_argument(arg)
     s = sub.add_parser('section')
     s.add_argument('files', nargs='+')
     s.add_argument('-H', '--heading', action='append')
@@ -953,6 +1124,7 @@ def main(argv=None):
     s.add_argument('--label')
     s.add_argument('--titles', action='store_true')
     s.add_argument('--count', action='store_true')
+    sub.add_parser('count').add_argument('file')
     s = sub.add_parser('readiness-set')
     s.add_argument('feature')
     s.add_argument('--applies', default='')
@@ -961,11 +1133,15 @@ def main(argv=None):
     s.add_argument('--grep')
     s.add_argument('--tail', type=int)
     s.add_argument('--count', action='store_true')
+    s.add_argument('--since')
     s = sub.add_parser('unit')
     s.add_argument('files', nargs='*')
     s.add_argument('-t', dest='title')
     s.add_argument('--related', action='store_true')
     sub.add_parser('port').add_argument('start', type=int)
+    s = sub.add_parser('serve')
+    s.add_argument('port', type=int)
+    s.add_argument('--stop', action='store_true')
     argv = sys.argv[1:] if argv is None else argv
     split = argv.index('--') if '--' in argv else len(argv)
     a = p.parse_args(argv[:split])

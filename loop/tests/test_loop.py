@@ -5,6 +5,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+import time
 
 import pytest
 
@@ -353,6 +354,18 @@ def test_pr_body_style_only_shots_and_no_disputes(repo):
     assert f'| c1 | ![b]({url}/before/a.png?raw=true) | ![a]({url}/after/a.png?raw=true) |' in body
 
 
+def test_pr_comment_links_the_task_pr_instead_of_the_pictures(repo):
+    # Every embedded picture is a request: 44 tasks of them on one page hit GitHub's limit (#70).
+    write(repo, f'{RUN}/pr-body.md', '## Validation\nV\n\n## Before and after\n'
+          '| View | Result | Before | After | Diff |\n|---|---|---|---|---|\n'
+          '| a | changed, 9 pixels | ![before](u/b.png) | ![after](u/a.png) | ![diff](u/d.png) |\n'
+          '\n## Design review\nD\n')
+    path = loop(repo, 'pr-comment', FEATURE, '04', '123').stdout.strip()
+    assert open(path).read() == ('## Validation\nV\n\n## Before and after\n'
+                                 'On #123, the task\'s pull request.\n\n## Design review\nD\n')
+    assert not os.path.abspath(path).startswith(str(repo))  # leaves the worktree clean
+
+
 def test_pr_body_needs_a_validation(repo):
     attributed(repo)
     write(repo, f'{RUN}/brief.md', '## For the PR\nB\n')
@@ -574,6 +587,28 @@ def test_run_regression_reads_counts_behind_cursor_codes_and_flags_a_failed_exit
     assert lines[1] == '- regression: 3 passed of 3; exit 1'
 
 
+def test_run_since_counts_lint_warnings_in_changed_files_only(repo):
+    base = git(repo, 'rev-parse', 'HEAD')
+    write(repo, 'src/a.ts', 'let x = 1\n')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-q', '-m', 'a')
+    # ESLint's stylish output with an absolute path, then next lint's with `./`.
+    out = (f'{os.path.join(os.path.realpath(repo), "src/a.ts")}\n  1:5  warning  x is unused  no-unused-vars\n'
+           '\nREADME.md\n  2:1  warning  old one  rule\n'
+           './src/a.ts\n3:1  Warning: y is unused.  no-unused-vars\n  4:1  error  bad  rule\n')
+    script = f'import sys; sys.stdout.write({out!r})'
+    lines = loop(repo, 'run', 'lint', '--since', base, '--', sys.executable, '-c', script).stdout.splitlines()
+    assert lines[-4:-1] == ['src/a.ts:1 x is unused  no-unused-vars', 'src/a.ts:3 y is unused.  no-unused-vars',
+                            f'- lint: 2 warnings in files changed since {base}']
+    assert lines[-1].startswith('exit 0, log ')
+
+
+def test_run_regression_counts_a_test_that_passed_on_retry(repo):
+    summary = 'print("  1 flaky"); print("    [regression] a.spec.ts:3:1 > a"); print("  3 passed (1m)")'
+    lines = loop(repo, 'run', 'regression', '--tail', '1', '--', sys.executable, '-c', summary).stdout.splitlines()
+    assert lines[1] == '- regression: 4 passed of 4, 1 flaky'
+
+
 # round-plan, carry and inert
 
 CODE = f'docs/tasks/{FEATURE}/runs/05'
@@ -726,6 +761,40 @@ def test_round_plan_runs_regression_for_an_inert_task_that_is_not_chore_only(rep
     assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: due\n'
 
 
+def test_round_plan_scopes_regression_to_the_features_specs(repo):
+    attributed(repo)
+    write(repo, 'tests/app/old.spec.ts', 'old\n')
+    write(repo, 'tests/validation/README.md', '# V\n\n## Shared files\n\n- `src/shared/*`\n- `package.json`\n\n## Layout\n`src/*`\n')
+    loop(repo, 'commit', 'test: master', 'tests')
+    git(repo, 'push', '-q', 'origin', f'{FEATURE}:master')
+    git(repo, 'fetch', '-q')
+    write(repo, 'tests/app/feat.spec.ts', 'feat\n')
+    write(repo, 'src/a.ts', 'export const a = 1;\n')
+    base = loop(repo, 'commit', 'feat: a', 'src', 'tests').stdout.split()[0]
+    write(repo, f'{CODE}/brief.md', f'# Brief: task 05\nBase: {FEATURE} @ {base}\n')
+    write(repo, 'src/b.ts', 'export const b = 1;\n')
+    loop(repo, 'commit', 'feat: b', 'src', CODE)
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: scoped tests/app/feat.spec.ts\n'
+    evidence(repo, 1, '- regression: 1 passed of 2')
+    evidence(repo, 2, '- regression: 2 passed of 2, 1 flaky')
+    # A fix inside the green round's diff carries it, one outside does not.
+    write(repo, 'src/b.ts', 'export const b = 2;\n')
+    loop(repo, 'commit', 'fix: b', 'src')
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: carried 2\n'
+    write(repo, 'src/c.ts', 'export const c = 1;\n')
+    loop(repo, 'commit', 'fix: c', 'src')
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: scoped tests/app/feat.spec.ts\n'
+    write(repo, 'src/shared/d.ts', 'export const d = 1;\n')
+    loop(repo, 'commit', 'fix: d', 'src')
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: all\nregression: due\n'
+
+
+def test_round_plan_never_carries_a_flaky_run_that_exited_non_zero(repo):
+    attributed(repo)
+    evidence(repo, 1, '- regression: 3 passed of 3, 1 flaky; exit 1')
+    assert loop(repo, 'round-plan', CODE).stdout == 'gates: carried 1\nregression: due\n'
+
+
 def test_inert_folds_a_deleted_export(repo):
     attributed(repo)
     write(repo, 'src/a.ts', 'export function gone(\n  x: number,\n) {\n  return x;\n}\nexport const kept = 1;\n')
@@ -854,6 +923,36 @@ def test_port_skips_a_pair_with_a_listener(tmp_path):
     assert out != start and (out - start) % 2 == 0
 
 
+def answers(port):
+    import socket
+    try:
+        socket.create_connection(('127.0.0.1', port), timeout=0.2).close()
+        return True
+    except OSError:
+        return False
+
+
+def test_serve_starts_the_projects_server_and_stops_it(repo):
+    port = int(loop(repo, 'port', '4100').stdout)
+    assert loop(repo, 'serve', str(port)).stdout.startswith('no validation:server script')
+    write(repo, 'package.json', '{"scripts": {"validation:server": "x"}}')
+    pnpm = os.path.join(os.path.dirname(repo), 'bin', 'pnpm')
+    with open(pnpm, 'w') as f:
+        f.write(f'#!/bin/sh\nexec {sys.executable} -c "import os, socket, time; s = socket.socket(); '
+                f's.bind((\'127.0.0.1\', int(os.environ[\'VALIDATION_PORT\']))); s.listen(); time.sleep(60)"\n')
+    os.chmod(pnpm, 0o755)
+    assert loop(repo, 'serve', str(port)).stdout.startswith(f'serving {port}, log ')
+    assert answers(port)
+    assert loop(repo, 'serve', str(port), check=False).returncode == 1
+    assert loop(repo, 'serve', str(port), '--stop').stdout == f'stopped {port}\n'
+    for _ in range(20):
+        if not answers(port):
+            break
+        time.sleep(0.1)
+    assert not answers(port)
+    assert loop(repo, 'serve', str(port), '--stop').stdout == f'no server started on {port}\n'
+
+
 # The open issues of 2026-12: #59, #60, #61, #64
 
 def test_row_check_takes_a_bare_name_in_the_run_dir(repo):
@@ -909,3 +1008,62 @@ def test_inert_names_a_deleted_file(repo):
     git(repo, 'rm', '-q', 'src/gone.ts')
     loop(repo, 'commit', 'chore: drop it')
     assert loop(repo, 'inert', base).stdout.splitlines()[0] == 'src/gone.ts: - const a = 1;'
+
+
+def test_pr_body_lists_the_files_the_orchestrator_admitted(repo):
+    attributed(repo)
+    write(repo, f'{RUN}/brief.md', '## For the PR\nB\n')
+    write(repo, f'{RUN}/validation-1.md', report('Validation', 1, '## For the PR\nV\n'))
+    write(repo, f'{RUN}/log.md', (
+        '| # | Stage | Agent | Code | Result | File | Context | Tools | Min |\n'
+        '|---|---|---|---|---|---|---|---|---|\n'
+        '| 3 | build | task-implementer | abc | blocked | | | | |\n'
+        '| 4 | ruling | orchestrator | abc | admitted tests/app/list.spec.ts: counts rows task 04 adds | | | | |\n'))
+    loop(repo, 'pr-body', FEATURE, '04')
+    body = open(os.path.join(repo, f'{RUN}/pr-body.md')).read()
+    assert ('## Admitted without you, for you to check\n'
+            '- Row 4: admitted tests/app/list.spec.ts: counts rows task 04 adds\n') in body
+    write(repo, f'{RUN}/log.md', '| 3 | build | task-implementer | abc | blocked | | | | |\n')
+    loop(repo, 'pr-body', FEATURE, '04')
+    assert 'Admitted' not in open(os.path.join(repo, f'{RUN}/pr-body.md')).read()
+
+
+# The issue of 2026-12: #78
+
+def test_pr_body_pushes_the_shots_ref_again_after_a_failed_push(repo, tmp_path):
+    attributed(repo)
+    hook = tmp_path / 'origin.git' / 'hooks' / 'pre-receive'
+    # The first push fails, as a remote disconnect did, and the next one goes through.
+    hook.write_text(f'#!/bin/sh\n[ -e {tmp_path}/pushed ] && exit 0\ntouch {tmp_path}/pushed\nexit 1\n')
+    hook.chmod(0o755)
+    write(repo, f'{RUN}/validation-1.md', report('Validation', 1, '## For the PR\nV\n'))
+    write(repo, f'{RUN}/shots/shots.md', '# Shots\n| c1 | ![b](before/a.png) | ![a](after/a.png) |\n')
+    write(repo, f'{RUN}/shots/.gitignore', '*\n')
+    loop(repo, 'pr-body', FEATURE, '04')
+    assert git(repo, 'ls-remote', 'origin', f'refs/loop-shots/{FEATURE}')
+
+
+def test_run_regression_line_for_a_label_that_starts_with_regression(repo):
+    summary = 'print("  3 passed (4.1m)")'
+    lines = loop(repo, 'run', 'regression2', '--', sys.executable, '-c', summary).stdout.splitlines()
+    assert lines[1] == '- regression: 3 passed of 3'
+
+
+def test_run_keeps_its_log_under_the_run_dir_untracked(repo):
+    attributed(repo)
+    loop(repo, 'start', FEATURE, '02', f'{FEATURE}-task-02')
+    log = loop(repo, 'run', 'lint', '--', sys.executable, '-c', 'print("hi")').stdout.split('log ', 1)[1].strip()
+    assert os.path.realpath(log).startswith(os.path.join(os.path.realpath(repo), f'docs/tasks/{FEATURE}/runs/02/logs/'))
+    assert open(log).read() == 'hi\n'
+    assert git(repo, 'status', '--porcelain') == ''
+
+
+def test_count_adds_up_the_evidence_items(repo):
+    items = ('| Item | Method | Command or path | Outcome | Output |\n|---|---|---|---|---|\n'
+             '| c1 | script | `grep \'a\\|b\'` | passed | ok |\n| c2 | script | x | passed | ok |\n'
+             '| v1 | view | x | photographed | changed |\n| c3 | manual | x | not run | port busy |\n')
+    write(repo, f'{RUN}/evidence-1.md', f'# Evidence 1: task 04\nCommit: x\nItems: 4\n\n## Items\n{items}\n## Gates\n| a | b |\n')
+    assert loop(repo, 'count', f'{RUN}/evidence-1.md').stdout == '2 passed, 1 photographed, 1 not run\n'
+    write(repo, f'{RUN}/evidence-1.md', f'# Evidence 1: task 04\nCommit: x\nItems: 5\n\n## Items\n{items}')
+    wrong = loop(repo, 'count', f'{RUN}/evidence-1.md', check=False)
+    assert wrong.returncode == 1 and 'Items: 5' in wrong.stderr and '4 rows' in wrong.stderr

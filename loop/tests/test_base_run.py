@@ -210,7 +210,10 @@ def fake(monkeypatch, tmp_path):
 
     monkeypatch.setattr(base_run, 'worktree', worktree)
     monkeypatch.setattr(base_run, 'run', run)
-    monkeypatch.setattr(base_run.tempfile, 'mkdtemp', lambda prefix: str(tmp_path))
+    monkeypatch.setattr(base_run.tempfile, 'mkdtemp', lambda prefix, dir=None: str(tmp_path))
+    monkeypatch.setattr(base_run, 'run_logs', lambda: None)
+    monkeypatch.setattr(base_run, 'answers', lambda port: port in state['taken'])
+    state['taken'] = ()
 
     def main(*args):
         monkeypatch.setattr(sys, 'argv', ['base_run.py', *args])
@@ -292,3 +295,25 @@ def test_cli_bad_arguments_print_usage(repo, args):
     result = run_script('base_run.py', *args, cwd=repo.path)
     assert result.returncode == 2
     assert 'usage: base_run.py' in result.stderr
+
+
+def test_main_refuses_a_port_whose_neighbour_is_taken(fake):
+    # The validator passes its own port, and the base serves on the one above it.
+    fake['taken'] = (3101,)
+    with pytest.raises(SystemExit, match='3101 is taken'):
+        fake['main']('abc123', SPEC, '3100')
+    assert fake['worktrees'] == []
+    fake['main']('abc123', 'src/flash.test.ts', '3100')  # a unit test serves nothing
+    assert len(fake['runs']) == 1
+
+
+def test_main_keeps_its_logs_under_the_run_dir(project, monkeypatch):
+    calls = []
+    monkeypatch.setattr(base_run, 'run_logs', lambda: '/run/logs')
+    monkeypatch.setattr(base_run.tempfile, 'mkdtemp', lambda prefix, dir=None: calls.append(dir) or '/x')
+    monkeypatch.setattr(base_run, 'answers', lambda port: False)
+    monkeypatch.setattr(base_run, 'worktree', lambda *a: 1 / 0)
+    monkeypatch.setattr(sys, 'argv', ['base_run.py', 'abc123', SPEC, '3100'])
+    with pytest.raises(ZeroDivisionError):
+        base_run.main()
+    assert calls == ['/run/logs']

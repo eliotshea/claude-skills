@@ -30,6 +30,21 @@ round. Never wait for a port to free up. If a server still fails with `already u
 `EADDRINUSE`, run `port` again from the printed port + 2 and rerun the command. Name the
 port you used under Notes in the evidence, so the reporter reruns on the same one.
 
+Before your first browser or Playwright command, start the worktree's server on that port,
+once for the whole round:
+
+    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py serve <port>
+
+Every Playwright command below carries `VALIDATION_REUSE=1`, so it uses that server instead of
+booting its own cold. Stop the server before the unit and build gates, which break when a
+server writes the build output beside them, and start it again after them. Stop it before your
+final message:
+
+    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py serve <port> --stop
+
+When `serve` prints `no validation:server script`, there is nothing to start or stop: every
+command boots its own server, as `VALIDATION_REUSE=1` changes nothing without one.
+
 Start every round by asking what it may carry instead of running again:
 
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py round-plan <run dir>
@@ -104,7 +119,13 @@ would have to expose.
    view the task file calls full page. `mask` anything that moves on its own, such as a clock
    or a playing waveform, or every run will differ. A mask is as big as the element it covers, so it moves too when
    that element is text that differs between runs, such as the signed-in user's email in the
-   header: hide that text instead, as the README's skeleton does.
+   header: hide that text instead. Every view calls the helper `tests/validation/README.md`
+   names for this, and never a copy of its own. When a view still differs from run to run
+   because the helper misses something, hide that one thing in the spec and say so in the
+   evidence: the helper is the project's to extend.
+   The shots project sets `animations: "disabled"`, which runs a finite animation to its end.
+   For a view the task file says holds mid-animation, pass `animations: "allow"` and pause it
+   at the time the criterion names with `document.getAnimations()` before the screenshot.
 
    A criterion measured against the base commit (the brief marks it `script, base`), such as
    "the picture keeps its size", needs numbers from the base. Give it a test titled
@@ -165,24 +186,24 @@ type-checks `tests/validation/`, as `next build` does, fails on a broken script.
 Run them one at a time, in this order, output to files, reading only the summaries. `run`
 prints the exit code and the log's path last:
 
-    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 -- pnpm run lint
+    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run lint --tail 5 --since <base commit> -- <the overview's lint command>
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run tsc --grep 'error TS' --count -- pnpm exec tsc --noEmit
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py unit
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run build --tail 15 -- pnpm run build
-    VALIDATION_PORT=<port> python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run scripts --tail 40 -- pnpm exec playwright test -c playwright.validation.config.ts --project=validation <script dir>/<NN>-*.spec.ts
+    VALIDATION_PORT=<port> VALIDATION_REUSE=1 python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run scripts --tail 40 -- pnpm exec playwright test -c playwright.validation.config.ts --project=validation <script dir>/<NN>-*.spec.ts
 
 Write `--project=<name>` with the `=`. Without it Playwright reads the spec paths that follow
 as more project names.
 
-Lint and build are the project's `lint` and `build` scripts in `package.json`. When the `lint`
-script fixes files (`--fix`), run its command without `--fix` through `pnpm exec` instead,
-because you record and do not change code: `next lint --fix` becomes `pnpm exec next lint`. The
+Lint is the command the overview's gates name, under "How every task is validated", which
+fixes no file. Lint fails on a non-zero exit, or when its `- lint:` line counts a warning in the
+task's files. Build is the project's `build` script in `package.json`. The
 build must finish before Playwright starts, because both can write the build output.
 
 The views, when the task has a shots spec. The first run also photographs the base commit
 in a throwaway worktree on the port above yours, which takes a minute:
 
-    python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run shots -- python3 ${CLAUDE_PLUGIN_ROOT}/loop/feature-loop/shots.py <base commit> <script dir>/<NN>-<slug>.shots.spec.ts <run dir> <port>
+    VALIDATION_REUSE=1 python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run shots -- python3 ${CLAUDE_PLUGIN_ROOT}/loop/feature-loop/shots.py <base commit> <script dir>/<NN>-<slug>.shots.spec.ts <run dir> <port>
 
 It prints one line per view (`identical`, `changed, 732 pixels`, `changed size`,
 `new, no before picture` or `error: ...`) and writes the pictures and
@@ -204,31 +225,37 @@ the same way, record the items it serves as `blocked` with its last line and log
 move on. The reporter files that as a `tooling` finding, and the next round runs it again.
 
 The regression suite, in every round where `round-plan` says `regression: due`. `regression:
-carried <k>` means round k ran it green and no code has changed since: do not run it, and write
-`regression: carried from round <k>`.
+scoped <spec>...` means run only those specs, the feature's own and any in the task's diff,
+because the diff touches no shared file: put them at the end of the command below, and write
+its line with `, scoped` after it. `scoped none` means there is no such spec yet: write
+`- regression: 0 passed of 0, scoped, no spec`. `regression: carried <k>` means round k ran it
+green and no code has changed since but files already in that round's diff: do not run it, and
+write `regression: carried from round <k>`.
 
 `regression: skip (chore, inert)` means a chore-only task whose `inert` lists nothing besides
 deleted exports. Run the specs under `tests/app/` the task's diff touches instead, by file,
 under the same project, and write `regression: not run, chore with inert diff; <n> passed of
 <total> in <the specs>`.
 
-    VALIDATION_PORT=<port> python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run regression --tail 40 -- pnpm exec playwright test -c playwright.validation.config.ts --project=regression
+    VALIDATION_PORT=<port> VALIDATION_REUSE=1 python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py run regression --tail 40 -- pnpm exec playwright test -c playwright.validation.config.ts --project=regression
 
 It prints a `- regression: <n> passed of <total>` line before the exit code. Paste that line
-from the whole-suite run into the evidence verbatim. Rerun a failing regression spec once, and
-record both runs. A spec that passes the second time is flaky, and you say so.
+into the evidence verbatim. The `regression` project retries a failing test once. A test that
+passed on its retry counts as passed and adds `, <n> flaky` to the line: name its spec under
+Notes as a flake, and rerun nothing. A test that failed both tries failed.
 
 A failure outside the task's diff gets more before you record it. When a unit test file not in
-the Baseline or a regression spec fails and its file is not in
-`git diff --name-only <base commit>..HEAD`, rerun it alone, then rerun the whole suite once
-with the same command, whatever the first rerun did. If it failed both times, run it at
+the Baseline fails and its file is not in `git diff --name-only <base commit>..HEAD`, rerun it
+alone, then rerun the whole suite once with the same command, whatever the first rerun did.
+A regression spec outside the diff has had its retry: rerun nothing, and write
+`alone: failed on retry · suite: not run` for it below. If it failed both times, run it at
 the base commit, which takes unit tests and `tests/app/` specs as well as your own:
 
     python3 ${CLAUDE_PLUGIN_ROOT}/loop/feature-loop/base_run.py <base commit> <test file> <port>
 
 Write one line under Notes for each such file, with its log paths:
 `outside diff · <file> · alone: <passed|failed> · suite: <passed|failed> · base: <passed|failed|blocked|not run>`.
-Its unit and regression lines in Gates come from the whole-suite rerun.
+Its unit line in Gates comes from the whole-suite rerun.
 
 Keep every log file. Name its path in the evidence so the reporter can read a tail of it.
 
@@ -252,6 +279,7 @@ Three header lines, then the sections. No verdict and no finding ids anywhere in
     ## Gates
     One line each, starting `- `: lint, tsc, unit as `unit` printed it, build, scripts
     (passed of total), and regression as exactly the line `run regression` printed,
+    with `, scoped` after it for a scoped run,
     `- regression: carried from round <k>` or `- regression: not run, <why>`, because
     `round-plan` and `carry` read that line. A gate you carried is `- <gate>: carried from round <k>`. Give the number, not a
     judgment: `tsc: 0 errors`, not `tsc: clean, matches baseline`.
@@ -283,9 +311,8 @@ committed: they are ignored there, and the pull request step pushes them to a re
 
 ## Your final message
 
-The three header lines of your evidence file, exactly as written, then `File: <path>`, then a
-count line, `<n> passed, <n> failed, <n> blocked, <n> carried, <n> manual, <n> not run`, then
-one line naming any item you could not check and why. The count line has a
-`<n> photographed` term between carried and manual when the task has views. The numbers add
-up to `Items:`.
-Drop a term that is zero. The orchestrator logs the count without opening your file.
+The three header lines of your evidence file, exactly as written, then `File: <path>`, then the
+count line `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py count <evidence file>` prints, as
+it prints it, then one line naming any item you could not check and why. When `count` fails,
+fix the Items table or the `Items:` line it names, commit, and run it again. Never count by
+hand. The orchestrator logs the count without opening your file.

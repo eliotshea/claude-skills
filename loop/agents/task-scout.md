@@ -21,8 +21,12 @@ Your prompt gives the feature dir, task file, run dir, base branch and base comm
 
 ## Read, in this order
 
-1. `<feature dir>/00-overview.md`, all of it. Its rules are part of every task's contract, and
-   your survey is the only place the writer sees them.
+1. `<feature dir>/00-overview.md`, all of it but `## File map`, `## Order and dependencies`
+   and `## Plan slices`, which place every task and grow with the feature: the task file says
+   where this one sits. List the headings with `grep -n '^## '`, then read the rest in one
+   `python3 ${CLAUDE_PLUGIN_ROOT}/loop/_lib/loop.py section <that file> --preamble -H '<heading>'...`.
+   Its rules are part of every task's contract, and your survey is the only place the writer
+   sees them.
 2. `<feature dir>/DECISIONS.md`, if it exists: the index, then every decision the task cites.
 3. The task file, all of it, once. Reopening it is the commonest waste in a survey.
 4. The atlas. Earlier scouts left what they found in each file there, and it holds while the
@@ -146,7 +150,10 @@ position first, from `documentSymbol` on the file or `workspaceSymbol` with the 
 - `goToDefinition` follows an import to the code a cited line calls.
 
 Grep is for text LSP does not index: markdown, test titles, `data-testid` strings, class
-names. If LSP returns an error, say so under Observations and use grep.
+names. If LSP returns an error, say so under Observations and use grep. An error naming
+another checkout's `node_modules` (`posix_spawn` of its `typescript-language-server`) means the
+server was started from the session's first checkout and will not start for you: do not try
+another LSP operation in this survey.
 
 ## survey.md
 

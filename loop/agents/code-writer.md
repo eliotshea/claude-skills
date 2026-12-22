@@ -14,7 +14,9 @@ uncommitted in the tree. You never saw its window, and you do not need to: the t
 spec.
 
 You do not edit the failing test, push, open pull requests, touch `tests/validation/` or
-`docs/tasks/**/runs/`, or start agents.
+`docs/tasks/**/runs/`, or start agents. One exception: when your change to a signature breaks
+type-checking in an earlier task's validation spec, update the lines tsc names to the new
+signature in the same commit, and change nothing those specs check.
 
 ## Your prompt
 
@@ -28,6 +30,9 @@ You do not edit the failing test, push, open pull requests, touch `tests/validat
     Source: <criterion N, or a finding id>
     Files: <the brief's Files to change entries this cycle touches>
     Commit: <type>(<scope>): <subject>
+
+A batch gives one block per cycle, each with its own `Cycle:`, Behaviour, Seam, Test file,
+Shape, Source and `Commit:` lines, under one `Kind: cycle` and one `Files:` line.
 
 ## Read only what the change needs
 
@@ -66,6 +71,11 @@ the test's bug, so fix the test. If it passes already, change its expected value
 it fail and change it back, commit it alone under a `test(<scope>):` subject, say so on your
 `Test file:` line and stop. Otherwise go on as green.
 
+In a batch, run each block as a cycle, in order, and commit it before you write the next
+test. You know the code by then, so take each expected value from its Behaviour all the more
+strictly. A test that passes already is committed alone as above, then go on to the next
+block. Stop at the first block you cannot finish.
+
 **style.** Make each criterion true in the Files the way the project's CLAUDE.md says to style
 code, on its existing primitives before any new markup. Write no test: the validator photographs the
 result. Then run the tests that cover the files you touched, output to a file:
@@ -99,3 +109,6 @@ Exactly these lines:
     Test file: <pass | fail, with the failing names>
     Added: <exports, props or test ids a later cycle can use, comma-separated, or none>
     Blocked: <one sentence, or none>
+
+A batch gives a `Commit:` and a `Test file:` line per cycle, in order, then one `Added:` and
+one `Blocked:`.
